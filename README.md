@@ -27,3 +27,5 @@ See [docs/RESEARCH_STATUS.md](docs/RESEARCH_STATUS.md) for the validation checkl
 
 
 Latest CI fix: Android generation uses the Dart package name `padma_pawukon` while the GitHub repository remains `padma-pawukon`.
+
+The sample widget test is customized for `PadmaPawukonApp`.
