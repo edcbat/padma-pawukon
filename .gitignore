@@ -1,0 +1,18 @@
+# Android signing material - never commit
+*.jks
+*.keystore
+android/key.properties
+android/app/upload-keystore.jks
+
+# Flutter / Dart generated files
+.dart_tool/
+.packages
+.pub/
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+*.iml
+
+# Local signing backups / secret files
+PADMA_GITHUB_ACTIONS_SECRETS.txt
+GITHUB_ACTIONS_SECRETS.txt
