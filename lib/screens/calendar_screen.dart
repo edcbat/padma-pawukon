@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../data/reference_data.dart';
+import '../services/pawukon_date_engine.dart';
 import '../widgets/batik_pattern.dart';
 
 class CalendarScreen extends StatefulWidget {
@@ -9,15 +9,27 @@ class CalendarScreen extends StatefulWidget {
 }
 
 class _CalendarScreenState extends State<CalendarScreen> {
-  int position = 1;
-  int get wukuIndex => (position - 1) ~/ 7;
-  int get dayIndex => (position - 1) % 7;
+  DateTime selectedDate = DateTime.now();
+  PawukonDateResult get result => PawukonDateEngine.calculate(selectedDate);
 
-  void move(int delta) =>
-      setState(() => position = ((position - 1 + delta) % 210) + 1);
+  String formatDate(DateTime d) =>
+      '${d.day.toString().padLeft(2, '0')}-${d.month.toString().padLeft(2, '0')}-${d.year}';
+
+  Future<void> chooseDate() async {
+    final picked = await showDatePicker(
+      context: context, initialDate: selectedDate,
+      firstDate: DateTime(1800), lastDate: DateTime(2200),
+      helpText: 'Pilih tanggal Masehi',
+    );
+    if (picked != null) setState(() => selectedDate = picked);
+  }
+
+  void shift(int days) =>
+      setState(() => selectedDate = selectedDate.add(Duration(days: days)));
 
   @override
   Widget build(BuildContext context) {
+    final r = result;
     return Scaffold(
       appBar: AppBar(title: const Text('Kalender Pawukon')),
       body: Stack(children: [
@@ -29,17 +41,17 @@ class _CalendarScreenState extends State<CalendarScreen> {
               gradient: const LinearGradient(colors: [Color(0xFF762434), Color(0xFF310F1A)]),
               borderRadius: BorderRadius.circular(20)),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text('PENJELAJAH SIKLUS 210 HARI',
-                style: TextStyle(color: Color(0xFFEFD69A), fontSize: 10, letterSpacing: 1.5)),
+              const Text('KALENDER PAWUKON BERDASARKAN TANGGAL',
+                style: TextStyle(color: Color(0xFFEFD69A), fontSize: 10, letterSpacing: 1.4)),
               const SizedBox(height: 10),
-              Text('Posisi $position dari 210', style: const TextStyle(
-                color: Colors.white, fontSize: 24, fontWeight: FontWeight.w900)),
-              const SizedBox(height: 14),
-              Text(wukuNames[wukuIndex], style: const TextStyle(
-                color: Color(0xFFFFE7B0), fontSize: 30, fontWeight: FontWeight.bold)),
-              Text(weekdays[dayIndex], style: const TextStyle(color: Colors.white, fontSize: 17)),
+              Text(formatDate(r.date), style: const TextStyle(
+                color: Colors.white, fontSize: 23, fontWeight: FontWeight.w900)),
               const SizedBox(height: 8),
-              Text('Wuku ke-${wukuIndex + 1} • Hari ke-${dayIndex + 1} dalam wuku',
+              Text('${r.weekday} ${r.pasaran}', style: const TextStyle(
+                color: Color(0xFFFFE7B0), fontSize: 21, fontWeight: FontWeight.bold)),
+              Text('Wuku ${r.wuku} • hari ke-${r.dayWithinWuku}/7',
+                style: const TextStyle(color: Colors.white, fontSize: 17)),
+              Text('Posisi ${r.position210}/210 • neptu ${r.neptuTotal}',
                 style: const TextStyle(color: Color(0xFFE8D9C2), fontSize: 12)),
             ]),
           ),
@@ -47,52 +59,32 @@ class _CalendarScreenState extends State<CalendarScreen> {
           Card(color: const Color(0xFFFFFCF5), child: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              const Text('PILIH POSISI SIKLUS', style: TextStyle(
+              const Text('PILIH TANGGAL', style: TextStyle(
                 color: Color(0xFF742737), fontWeight: FontWeight.w900, letterSpacing: 1.2)),
-              Slider(
-                min: 1, max: 210, divisions: 209, value: position.toDouble(),
-                label: '$position', activeColor: const Color(0xFF792637),
-                onChanged: (v) => setState(() => position = v.round())),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: chooseDate,
+                icon: const Icon(Icons.calendar_month),
+                label: Text('Pilih tanggal • ${formatDate(selectedDate)}')),
               Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                OutlinedButton.icon(onPressed: position > 1 ? () => move(-1) : null,
-                  icon: const Icon(Icons.chevron_left), label: const Text('Sebelumnya')),
-                FilledButton.icon(onPressed: position < 210 ? () => move(1) : null,
-                  icon: const Icon(Icons.chevron_right), label: const Text('Berikutnya')),
+                OutlinedButton.icon(onPressed: () => shift(-1),
+                  icon: const Icon(Icons.chevron_left), label: const Text('Sehari sebelumnya')),
+                FilledButton.icon(onPressed: () => shift(1),
+                  icon: const Icon(Icons.chevron_right), label: const Text('Sehari berikutnya')),
               ]),
-              Wrap(spacing: 8, children: [
-                OutlinedButton(onPressed: () => setState(() => position = 1), child: const Text('Awal')),
-                OutlinedButton(onPressed: () => setState(() => position = 105), child: const Text('Tengah')),
-                OutlinedButton(onPressed: () => setState(() => position = 210), child: const Text('Akhir')),
-              ]),
+              OutlinedButton(onPressed: () => setState(() => selectedDate = DateTime.now()),
+                child: const Text('Kembali ke hari ini')),
             ]),
           )),
           const SizedBox(height: 12),
-          const Card(color: Color(0xFFF4EAD8), child: Padding(
-            padding: EdgeInsets.all(14),
+          Card(color: const Color(0xFFF4EAD8), child: Padding(
+            padding: const EdgeInsets.all(15),
             child: Text(
-              'Penjelajah ini menampilkan struktur 30 wuku × 7 hari = 210 posisi. '
-              'Konversi tanggal Masehi ke posisi Pawukon belum diaktifkan karena memerlukan '
-              'titik acuan kalender dan tabel pakem yang sudah diverifikasi. Pasaran tidak ditebak.',
-              style: TextStyle(fontSize: 12, height: 1.45, color: Color(0xFF68543F)),
+              'Wuku ${r.wuku} berlangsung ${formatDate(r.wukuStartDate)} sampai ${formatDate(r.wukuEndDate)}. '
+              'Tanggal ini hari ke-${r.dayWithinWuku} dalam wuku dan posisi ${r.position210} dari 210.',
+              style: const TextStyle(fontSize: 12, height: 1.5, color: Color(0xFF68543F)),
             ),
           )),
-          const SizedBox(height: 12),
-          const Text('PILIH WUKU', style: TextStyle(fontWeight: FontWeight.w900, color: Color(0xFF702536))),
-          ...List.generate(wukuNames.length, (i) {
-            final first = i * 7 + 1;
-            final selected = i == wukuIndex;
-            return Card(
-              color: selected ? const Color(0xFFF0DFBE) : const Color(0xFFFFFCF5),
-              child: ListTile(
-                leading: CircleAvatar(backgroundColor: const Color(0xFF762434),
-                  foregroundColor: const Color(0xFFFFE6B2), child: Text('${i + 1}')),
-                title: Text(wukuNames[i], style: const TextStyle(fontWeight: FontWeight.bold)),
-                subtitle: Text('Posisi $first–${first + 6}'),
-                trailing: selected ? const Icon(Icons.check_circle, color: Color(0xFF762434)) : const Icon(Icons.chevron_right),
-                onTap: () => setState(() => position = first),
-              ),
-            );
-          }),
         ]),
       ]),
     );

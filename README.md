@@ -1,19 +1,10 @@
-# PADMA PAWUKON
+# PADMA PAWUKON 0.3.0
 
-A Flutter starter application for researching and exploring the traditional Javanese Pawukon cycle.
+- Date-based saptawara, pancawara, weton neptu, wuku, wuku-day, and wuku date range.
+- Personal-naas / Wangkès shown as a clearly attributed regional method from the UNESA Sidorejo study, not a universal rule.
+- Calendar and Wuku explorer use a reproducible BMKG Almanak 2025 anchor: 7 December 2025 = Minggu Pon, Wuku 14 Mandasia.
+- Seven-day Wuku detail includes weekday, pasaran, neptu, and dates.
+- Wuku descriptions are explicitly attributed to examples in Depdikbud's 1988 Primbon Pawukon Bayi Lahir and are not generalized as scientific personality claims.
+- Optional after-Maghrib date adjustment is user-controlled.
 
-## Visual identity
-- App emblem: Javanese wayang gunungan.
-- Interface: deep maroon, warm ivory, and antique gold.
-- Decorative system: Kawung batik-inspired motifs.
-- Brand signature: supplied PADMA PROJECT red logo with “CREATED BY PADMA PROJECT”.
-
-## Android build
-GitHub Actions supports two signing modes:
-- **testing**: optimized Release APK with the generated debug certificate, for controlled testing only.
-- **production**: optimized Release APK signed with the permanent PADMA PROJECT key, requiring the four Actions secrets in [docs/ANDROID_RELEASE_SIGNING.md](docs/ANDROID_RELEASE_SIGNING.md).
-
-The build excludes the debugger-only Kotlin coroutines resource `DebugProbesKt.bin`. The unused `shared_preferences` dependency was removed to reduce unnecessary Android native components.
-
-## Research status
-The full 210-position Pawukon table, source-backed month/century/year neptu values, historical anchor, and Javanese-to-Gregorian conversion rules still require primary-source verification. See [docs/RESEARCH_STATUS.md](docs/RESEARCH_STATUS.md).
+Sources and limitations appear in the in-app Sumber & Pakem screen.
