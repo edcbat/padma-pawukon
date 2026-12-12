@@ -24,3 +24,6 @@ The workflow runs `flutter pub get`, `flutter analyze`, `flutter test`, and `flu
 This is a starter scaffold, not a production-validated Pawukon calendar. The full 210-position table, source-backed month/century/year neptu values, historical anchor, and Javanese-to-Gregorian date conversion rules still require primary-source verification. The configurable formula is represented as a research method, not a universally authoritative pakem.
 
 See [docs/RESEARCH_STATUS.md](docs/RESEARCH_STATUS.md) for the validation checklist.
+
+
+Latest CI fix: Android generation uses the Dart package name `padma_pawukon` while the GitHub repository remains `padma-pawukon`.
