@@ -34,12 +34,12 @@ if manifest.exists():
     manifest.write_text(raw, encoding="utf-8")
 
 # Kotlin coroutines ships this debugger-only resource in its core artifact.
-# Official kotlinx.coroutines Android guidance says it can be excluded without
-# affecting coroutine functionality. This is a release hygiene cleanup.
+# Official kotlinx.coroutines Android guidance permits excluding it without loss
+# of coroutine functionality. This is release hygiene, not a malware verdict.
 if GRADLE.exists():
     gradle = GRADLE.read_text(encoding="utf-8")
     if "DebugProbesKt.bin" not in gradle:
-        android_open = re.search(r"(?m)^android\\s*\\{\\s*$", gradle)
+        android_open = re.search(r"(?m)^android\s*\{\s*$", gradle)
         if not android_open:
             raise SystemExit("Could not find Android Gradle block to exclude debug-only resource.")
         exclusion = '''android {
