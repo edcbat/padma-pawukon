@@ -8,3 +8,7 @@
 - Optional after-Maghrib date adjustment is user-controlled.
 
 Sources and limitations appear in the in-app Sumber & Pakem screen.
+
+
+### Version 0.3.0 audit correction
+The Wuku screen now highlights the Wuku for the selected current date, calculates the current/next seven-day occurrence, and shows weekday/pasaran/neptu for all seven days. An analyzer warning in the list builder was removed. Date logic is covered by dedicated anchor, cycle, boundary, and Naas example tests.
