@@ -63,25 +63,25 @@ class DatabaseHelper {
   }
 
   Future<int> saveCalculation({
-    required String inputDate,
-    required String methodId,
-    required int? rawTotal,
-    required int? pawukonIndex,
+    required String inputDate, required String methodId,
+    required int? rawTotal, required int? pawukonIndex,
     required String resultJson,
   }) async {
     final db = await database;
     return db.insert('calculation_history', {
-      'input_date': inputDate,
-      'method_id': methodId,
-      'raw_total': rawTotal,
-      'pawukon_index': pawukonIndex,
-      'result_json': resultJson,
-      'created_at': DateTime.now().toIso8601String(),
+      'input_date': inputDate, 'method_id': methodId,
+      'raw_total': rawTotal, 'pawukon_index': pawukonIndex,
+      'result_json': resultJson, 'created_at': DateTime.now().toIso8601String(),
     });
   }
 
   Future<List<Map<String, Object?>>> history() async {
     final db = await database;
     return db.query('calculation_history', orderBy: 'id DESC');
+  }
+
+  Future<int> clearHistory() async {
+    final db = await database;
+    return db.delete('calculation_history');
   }
 }
