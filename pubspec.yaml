@@ -1,7 +1,7 @@
 name: padma_pawukon
 description: Offline Javanese calendar and Pawukon research application.
 publish_to: none
-version: 0.1.0+1
+version: 0.2.0+2
 environment:
   sdk: '>=3.3.0 <4.0.0'
 dependencies:
@@ -13,9 +13,14 @@ dependencies:
   sqflite: ^2.3.3+1
   path: ^1.9.0
   shared_preferences: ^2.2.3
+  flutter_svg: ^2.0.10+1
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^4.0.0
 flutter:
   uses-material-design: true
+  assets:
+    - assets/branding/gunungan.svg
+    - assets/branding/padma_project_logo.png
+    - assets/generated/gunungan_app_icon.png
