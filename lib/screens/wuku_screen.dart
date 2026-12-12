@@ -33,7 +33,6 @@ class WukuScreen extends StatelessWidget {
           const SizedBox(height: 8),
           ...List.generate(wukuNames.length, (index) {
             final number = index + 1;
-            final profile = wukuProfiles[number];
             final start = PawukonDateEngine.occurrenceStart(number, now);
             final end = start.add(const Duration(days: 6));
             final active = number == current.wukuNumber;
