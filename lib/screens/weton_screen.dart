@@ -78,7 +78,7 @@ class _WetonScreenState extends State<WetonScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final profile = wukuProfiles[birth.wukuNumber];
+    final profiles = profilesForWuku(birth.wukuNumber);
     final weekRows = List.generate(7, (i) =>
       PawukonDateEngine.calculate(
         birth.wukuStartDate.add(Duration(days: i))));
@@ -92,7 +92,7 @@ class _WetonScreenState extends State<WetonScreen> {
         const SizedBox(height: 14),
         _wetonCard(),
         const SizedBox(height: 14),
-        _wukuCard(profile, weekRows),
+        _wukuCard(profiles, weekRows),
         const SizedBox(height: 14),
         _naasCard(),
         const SizedBox(height: 14),
@@ -189,7 +189,7 @@ class _WetonScreenState extends State<WetonScreen> {
     ),
   );
 
-  Widget _wukuCard(WukuProfile? profile, List<PawukonDateResult> days) => Card(
+  Widget _wukuCard(List<WukuProfile> profiles, List<PawukonDateResult> days) => Card(
     color: const Color(0xFFFFFCF5),
     child: Padding(
       padding: const EdgeInsets.all(18),
@@ -210,19 +210,27 @@ class _WetonScreenState extends State<WetonScreen> {
         const Text('KETERANGAN PRIMBON',
           style: TextStyle(color: Color(0xFF742737), fontWeight: FontWeight.w900, letterSpacing: 1)),
         const SizedBox(height: 6),
-        Text(
-          profile == null
-            ? 'Untuk nama wuku ini belum ada uraian khusus yang berhasil diverifikasi dari sumber yang dimasukkan. Struktur kalendernya tetap diketahui; uraian watak tidak diisi dengan tebakan.'
-            : profile.summary,
-          style: const TextStyle(fontSize: 12, height: 1.45, color: Color(0xFF554637))),
-        if (profile != null) ...[
-          const SizedBox(height: 6),
-          Text('Contoh yang dibahas sumber: ${profile.exampleWetonn}.',
-            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF806F5C))),
-          Text(profile.sourceNote,
-            style: const TextStyle(fontSize: 10, height: 1.4, color: Color(0xFF806F5C))),
-          const Text('Sumber: Primbon Pawukon Bayi Lahir, Depdikbud, 1988.',
-            style: TextStyle(fontSize: 10, color: Color(0xFF806F5C))),
+        if (profiles.isEmpty)
+          const Text(
+            'Dalam bagian sumber Depdikbud 1988 yang sudah ditranskripsi, belum ada contoh weton yang dipetakan untuk wuku ini. Keterangan tidak diisi dengan tebakan.',
+            style: TextStyle(fontSize: 12, height: 1.45, color: Color(0xFF554637)))
+        else ...[
+          const Text(
+            'Contoh entri dalam naskah lama (bukan sifat universal semua orang yang lahir pada wuku ini):',
+            style: TextStyle(fontSize: 11, height: 1.4, color: Color(0xFF806F5C))),
+          const SizedBox(height: 8),
+          ...profiles.map((p) => Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('${p.exampleWeton} • ${p.sourceWukuName}',
+                style: const TextStyle(fontWeight: FontWeight.w900, color: Color(0xFF742737))),
+              Text(p.note, style: const TextStyle(fontSize: 12, height: 1.45)),
+              Text('Dewa: ${p.deity} • Burung: ${p.bird} • Pohon: ${p.tree}',
+                style: const TextStyle(fontSize: 10, height: 1.4, color: Color(0xFF806F5C))),
+              Text('Depdikbud 1988, hlm. ${p.sourcePage}.',
+                style: const TextStyle(fontSize: 10, color: Color(0xFF806F5C))),
+            ]),
+          )),
         ],
         const Divider(height: 24),
         const Text('TUJUH HARI DALAM WUKU',

@@ -46,9 +46,10 @@ class WukuScreen extends StatelessWidget {
                 ),
                 title: Text(wukuNames[index], style: const TextStyle(
                   color: Color(0xFF4A2025), fontWeight: FontWeight.w900)),
-                subtitle: Text(active
-                  ? 'Sedang berlangsung • ${_format(start)} – ${_format(end)}'
-                  : 'Periode berikutnya • ${_format(start)} – ${_format(end)}'),
+                subtitle: Text(
+                  '${active ? 'Sedang berlangsung' : 'Periode berikutnya'} • ${_format(start)} – ${_format(end)}'
+                  '\\nContoh naskah terverifikasi: $exampleCount',
+                ),
                 trailing: active
                   ? const Icon(Icons.check_circle, color: Color(0xFF762434))
                   : const Icon(Icons.chevron_right),
@@ -84,7 +85,7 @@ class WukuDetailScreen extends StatelessWidget {
     final name = wukuNames[index];
     final start = PawukonDateEngine.occurrenceStart(number, fromDate);
     final end = start.add(const Duration(days: 6));
-    final profile = wukuProfiles[number];
+    final exampleCount = profilesForWuku(number).length;
     final days = List.generate(7, (i) =>
       PawukonDateEngine.calculate(start.add(Duration(days: i))));
     return Scaffold(

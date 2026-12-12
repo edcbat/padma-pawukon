@@ -1,103 +1,186 @@
 class WukuProfile {
-  final String exampleWetonn;
-  final String summary;
-  final String sourceNote;
+  final int wukuNumber;
+  final String sourceWukuName;
+  final String exampleWeekday;
+  final String examplePasaran;
+  final String deity;
+  final String bird;
+  final String tree;
+  final String note;
+  final int sourcePage;
 
   const WukuProfile({
-    required this.exampleWetonn,
-    required this.summary,
-    required this.sourceNote,
+    required this.wukuNumber,
+    required this.sourceWukuName,
+    required this.exampleWeekday,
+    required this.examplePasaran,
+    required this.deity,
+    required this.bird,
+    required this.tree,
+    required this.note,
+    required this.sourcePage,
   });
+
+  String get exampleWeton => '$exampleWeekday $examplePasaran';
 }
 
-/// Source-derived examples from:
-/// Departemen Pendidikan dan Kebudayaan, Primbon Pawukon Bayi Lahir (1988).
-/// These describe entries tied to specific birth weton examples, not every
-/// person born in the named wuku. Missing entries are intentionally not guessed.
-const Map<int, WukuProfile> wukuProfiles = {
-  1: WukuProfile(
-    exampleWetonn: 'Contoh weton Sinta yang berbeda pada naskah',
-    summary: 'Satu uraian menyebut tutur halus dan pandai berbicara; contoh weton Sinta yang lain menggambarkan pikiran tajam dan mudah tersinggung.',
-    sourceNote: 'Variasi uraian pada weton tertentu. Tidak boleh digeneralisasi kepada semua kelahiran Sinta.',
-  ),
-  2: WukuProfile(
-    exampleWetonn: 'Contoh dalam entri Landep',
-    summary: 'Naskah memberi contoh watak banyak bicara.',
-    sourceNote: 'Ringkasan satu contoh pada Primbon Pawukon Bayi Lahir (1988).',
-  ),
-  3: WukuProfile(
-    exampleWetonn: 'Contoh dalam entri Wukir',
-    summary: 'Naskah menggambarkan ketekunan, ketelitian, keterampilan, dan kemauan yang kuat.',
-    sourceNote: 'Ringkasan contoh pada Primbon Pawukon Bayi Lahir (1988).',
-  ),
-  6: WukuProfile(
-    exampleWetonn: 'Kamis Paing',
-    summary: 'Salah satu uraian Gumbreg menggambarkan ketajaman pikiran.',
-    sourceNote: 'Terkait contoh weton Kamis Paing; bukan sifat universal seluruh kelahiran Gumbreg.',
-  ),
-  9: WukuProfile(
-    exampleWetonn: 'Contoh dalam entri Julungwangi',
-    summary: 'Salah satu uraian mengaitkannya dengan kebesaran hati nurani.',
-    sourceNote: 'Ringkasan satu contoh pada Primbon Pawukon Bayi Lahir (1988).',
-  ),
-  10: WukuProfile(
-    exampleWetonn: 'Contoh dalam entri Sungsang',
-    summary: 'Salah satu uraian menyebut suka duka yang silih berganti.',
-    sourceNote: 'Ringkasan satu contoh pada Primbon Pawukon Bayi Lahir (1988).',
-  ),
-  13: WukuProfile(
-    exampleWetonn: 'Contoh dalam entri Langkir',
-    summary: 'Salah satu uraian naskah menggambarkan rasa penasaran.',
-    sourceNote: 'Ringkasan satu contoh pada Primbon Pawukon Bayi Lahir (1988).',
-  ),
-  14: WukuProfile(
-    exampleWetonn: 'Jumat Pon',
-    summary: 'Salah satu uraian Mandasia memberi keterangan “kuat”.',
-    sourceNote: 'Contoh weton Jumat Pon pada Primbon Pawukon Bayi Lahir (1988).',
-  ),
-  15: WukuProfile(
-    exampleWetonn: 'Contoh pada entri Julung Pujud',
-    summary: 'Naskah menggambarkan periang dan tenang.',
-    sourceNote: 'Ringkasan satu contoh; nama dalam naskah ditulis dengan variasi ejaan.',
-  ),
-  17: WukuProfile(
-    exampleWetonn: 'Contoh dalam entri Kuru Welut',
-    summary: 'Salah satu uraian menyebut selalu gembira dan rezeki yang mengalir.',
-    sourceNote: 'Ringkasan contoh pada Primbon Pawukon Bayi Lahir (1988).',
-  ),
-  18: WukuProfile(
-    exampleWetonn: 'Contoh dalam entri Marakeh',
-    summary: 'Salah satu uraian menyebut tidak senang banyak makan.',
-    sourceNote: 'Ringkasan satu contoh pada Primbon Pawukon Bayi Lahir (1988).',
-  ),
-  21: WukuProfile(
-    exampleWetonn: 'Contoh dalam entri Maktal',
-    summary: 'Salah satu uraian menggambarkan tahan menerima perkataan orang lain.',
-    sourceNote: 'Ringkasan satu contoh pada Primbon Pawukon Bayi Lahir (1988).',
-  ),
-  22: WukuProfile(
-    exampleWetonn: 'Sabtu Wage',
-    summary: 'Salah satu uraian Wuye menggambarkan cekatan dalam pekerjaan.',
-    sourceNote: 'Contoh weton Sabtu Wage pada Primbon Pawukon Bayi Lahir (1988).',
-  ),
-  23: WukuProfile(
-    exampleWetonn: 'Contoh dalam entri Manahil',
-    summary: 'Salah satu uraian menggambarkan ketelitian dalam berbagai hal.',
-    sourceNote: 'Ringkasan satu contoh pada Primbon Pawukon Bayi Lahir (1988).',
-  ),
-  26: WukuProfile(
-    exampleWetonn: 'Contoh dalam entri Wugu',
-    summary: 'Salah satu uraian naskah menggambarkan sifat angkuh.',
-    sourceNote: 'Ringkasan satu contoh pada Primbon Pawukon Bayi Lahir (1988).',
-  ),
-  28: WukuProfile(
-    exampleWetonn: 'Contoh dalam entri Kulawu',
-    summary: 'Salah satu uraian menggambarkan rajin bekerja, tetapi kurang pandai menyimpan kekayaan.',
-    sourceNote: 'Ringkasan contoh pada Primbon Pawukon Bayi Lahir (1988).',
-  ),
-  30: WukuProfile(
-    exampleWetonn: 'Minggu Kliwon',
-    summary: 'Salah satu uraian Watugunung menyebut dikasihi banyak orang dan kebahagiaan yang datang belakangan.',
-    sourceNote: 'Contoh weton Minggu Kliwon; bukan kepastian nasib atau sifat seseorang.',
-  ),
-};
+/// Examples transcribed/summarized from "Primbon Pawukon Bayi Lahir",
+/// Depdikbud, Jakarta 1988, chapter II.A. Entries are weton-specific examples,
+/// NOT universal descriptions of everyone born in the same Wuku.
+const List<WukuProfile> wukuProfiles = [
+  WukuProfile(wukuNumber: 24, sourceWukuName: 'Prang Brakat',
+    exampleWeekday: 'Senin', examplePasaran: 'Pon', deity: 'Batara Bisma',
+    bird: 'Kencaka', tree: 'Batang kerisan',
+    note: 'Naskah menyebut kurang suka menerima kata-kata yang tidak baik; ketahanan dan kebahagiaan disebut muncul pada bagian akhir.',
+    sourcePage: 5),
+  WukuProfile(wukuNumber: 2, sourceWukuName: 'Landep',
+    exampleWeekday: 'Selasa', examplePasaran: 'Wage', deity: 'Batara Siwa',
+    bird: 'Sriti', tree: 'Daru',
+    note: 'Naskah menyebut banyak bicara; juga memuat lambang ketajaman penglihatan dan firasat.',
+    sourcePage: 6),
+  WukuProfile(wukuNumber: 21, sourceWukuName: 'Maktal',
+    exampleWeekday: 'Rabu', examplePasaran: 'Kliwon', deity: 'Batara Bayu',
+    bird: 'Kedali', tree: 'Wali kukun',
+    note: 'Naskah menggambarkan keteguhan pendirian dan ketekunan bekerja; keterangan ini adalah contoh weton Rabu Kliwon.',
+    sourcePage: 7),
+  WukuProfile(wukuNumber: 13, sourceWukuName: 'Langkir',
+    exampleWeekday: 'Kamis', examplePasaran: 'Legi', deity: 'Batara Kala',
+    bird: 'Cendala', tree: 'Ingas',
+    note: 'Naskah menyebut rasa penasaran dan mengaitkan lambang Langkir dengan api.',
+    sourcePage: 8),
+  WukuProfile(wukuNumber: 21, sourceWukuName: 'Maktal',
+    exampleWeekday: 'Jumat', examplePasaran: 'Paing', deity: 'Batara Surya',
+    bird: 'Merak', tree: 'Widasari',
+    note: 'Naskah menyebut tahan menerima perkataan, tekun, dan teliti; ini contoh lain dari Maktal dengan weton berbeda.',
+    sourcePage: 9),
+  WukuProfile(wukuNumber: 29, sourceWukuName: 'Dhukut',
+    exampleWeekday: 'Sabtu', examplePasaran: 'Pon', deity: 'Hyang Sadana',
+    bird: 'Ayam beraga', tree: 'Krendhaga',
+    note: 'Naskah menggambarkan cekatan dan terampil, sekaligus menyebut sikap congkak dalam contoh ini.',
+    sourcePage: 10),
+  WukuProfile(wukuNumber: 2, sourceWukuName: 'Landhep',
+    exampleWeekday: 'Minggu', examplePasaran: 'Wage', deity: 'Batara Mahadewa',
+    bird: 'Senori', tree: 'Tayuman',
+    note: 'Naskah menyebut kecerdasan dan perhatian pada pembicaraan; ini contoh weton Minggu Wage, bukan profil universal Landep.',
+    sourcePage: 11),
+  WukuProfile(wukuNumber: 10, sourceWukuName: 'Sungsang',
+    exampleWeekday: 'Senin', examplePasaran: 'Kliwon', deity: 'Batara Gana',
+    bird: 'Bangau', tree: 'Jayaningrat',
+    note: 'Naskah menyebut suka duka yang silih berganti dan memberi simbol burung bangau.',
+    sourcePage: 12),
+  WukuProfile(wukuNumber: 18, sourceWukuName: 'Marakeh',
+    exampleWeekday: 'Selasa', examplePasaran: 'Legi', deity: 'Batara Guru / Siwa',
+    bird: 'Tidak disebut pada entri', tree: 'Trengguli',
+    note: 'Naskah menggambarkan sikap penurut dan teguh pendirian untuk contoh Selasa Legi.',
+    sourcePage: 13),
+  WukuProfile(wukuNumber: 26, sourceWukuName: 'Wugu',
+    exampleWeekday: 'Rabu', examplePasaran: 'Paing', deity: 'Batara Sujalma',
+    bird: 'Suwak', tree: 'Bendha',
+    note: 'Naskah menyebut sifat angkuh pada contoh Rabu Paing; ini tafsir tradisional, bukan penilaian ilmiah.',
+    sourcePage: 14),
+  WukuProfile(wukuNumber: 4, sourceWukuName: 'Kuranthil',
+    exampleWeekday: 'Kamis', examplePasaran: 'Pon', deity: 'Batara Tantra',
+    bird: 'Emprit gantil', tree: 'Dewandaru',
+    note: 'Naskah menyebut peluang menjadi makmur melalui kerja keras dan keterampilan.',
+    sourcePage: 15),
+  WukuProfile(wukuNumber: 8, sourceWukuName: 'Warigagung',
+    exampleWeekday: 'Jumat', examplePasaran: 'Wage', deity: 'Batara Asmara',
+    bird: 'Kepala jatha', tree: 'Kemuning',
+    note: 'Naskah menyebut banyak tutur kata; ini contoh khusus Jumat Wage.',
+    sourcePage: 16),
+  WukuProfile(wukuNumber: 15, sourceWukuName: 'Julung Pujut',
+    exampleWeekday: 'Sabtu', examplePasaran: 'Kliwon', deity: 'Batara Resi',
+    bird: 'Kedhana', tree: 'Rembayut',
+    note: 'Naskah menggambarkan periang dan tenang pada contoh Sabtu Kliwon.',
+    sourcePage: 17),
+  WukuProfile(wukuNumber: 23, sourceWukuName: 'Manahil',
+    exampleWeekday: 'Minggu', examplePasaran: 'Legi', deity: 'Pitragati',
+    bird: 'Sikatan', tree: 'Mentaos',
+    note: 'Naskah menggambarkan ketelitian dalam berbagai hal pada contoh Minggu Legi.',
+    sourcePage: 18),
+  WukuProfile(wukuNumber: 1, sourceWukuName: 'Sinta',
+    exampleWeekday: 'Senin', examplePasaran: 'Paing', deity: 'Hyang Sikara',
+    bird: 'Brenggi', tree: 'Warangka',
+    note: 'Naskah menyebut halus dan pandai berbicara untuk contoh Senin Paing.',
+    sourcePage: 19),
+  WukuProfile(wukuNumber: 4, sourceWukuName: 'Kuranthil',
+    exampleWeekday: 'Selasa', examplePasaran: 'Pon', deity: 'Batara Langsur',
+    bird: 'Slindhit', tree: 'Tanganan',
+    note: 'Naskah menekankan kerja rajin dan suka membantu, dengan variasi keterangan dibanding contoh Kamis Pon.',
+    sourcePage: 20),
+  WukuProfile(wukuNumber: 12, sourceWukuName: 'Kuningan',
+    exampleWeekday: 'Rabu', examplePasaran: 'Wage', deity: 'Batara Indra',
+    bird: 'Urangan', tree: 'Wijayakusuma',
+    note: 'Naskah menggambarkan budi halus, kepandaian, dan ketekunan untuk contoh Rabu Wage.',
+    sourcePage: 21),
+  WukuProfile(wukuNumber: 20, sourceWukuName: 'Medhangkungan',
+    exampleWeekday: 'Kamis', examplePasaran: 'Kliwon', deity: 'Batara Basuki / Kamajaya',
+    bird: 'Puyuh', tree: 'Johar',
+    note: 'Naskah menggambarkan sikap terbuka dan terus terang pada contoh Kamis Kliwon.',
+    sourcePage: 22),
+  WukuProfile(wukuNumber: 28, sourceWukuName: 'Kulawu',
+    exampleWeekday: 'Jumat', examplePasaran: 'Legi', deity: 'Batara Nayakusuma',
+    bird: 'Gemak', tree: 'Serut',
+    note: 'Naskah menyebut pendiam dan menyebut rajin bekerja tetapi kurang mampu menyimpan kekayaan.',
+    sourcePage: 23),
+  WukuProfile(wukuNumber: 1, sourceWukuName: 'Sinta',
+    exampleWeekday: 'Sabtu', examplePasaran: 'Paing', deity: 'Batara Yamadipati',
+    bird: 'Gagak', tree: 'Kedhayakan',
+    note: 'Naskah menggambarkan pikiran tajam dan mudah tersinggung pada contoh Sabtu Paing; berbeda dari contoh Senin Paing.',
+    sourcePage: 24),
+  WukuProfile(wukuNumber: 9, sourceWukuName: 'Julungwangi',
+    exampleWeekday: 'Minggu', examplePasaran: 'Pon', deity: 'Batara Sraba',
+    bird: 'Ketilang', tree: 'Cempaka',
+    note: 'Naskah mengaitkan Julungwangi dengan kebesaran hati nurani pada contoh Minggu Pon.',
+    sourcePage: 26),
+  WukuProfile(wukuNumber: 17, sourceWukuName: 'Kuruwelut',
+    exampleWeekday: 'Senin', examplePasaran: 'Pon', deity: 'Batara Wisnu',
+    bird: 'Puter putih', tree: 'Parijatha',
+    note: 'Naskah menyebut selalu gembira dan rezeki yang mengalir pada contoh Senin Pon.',
+    sourcePage: 27),
+  WukuProfile(wukuNumber: 3, sourceWukuName: 'Wukir',
+    exampleWeekday: 'Rabu', examplePasaran: 'Legi', deity: 'Batara Kusirah',
+    bird: 'Acir', tree: 'Gurda',
+    note: 'Naskah menyebut tekun, teliti, terampil, dan berkemauan kuat pada contoh Rabu Legi.',
+    sourcePage: 29),
+  WukuProfile(wukuNumber: 6, sourceWukuName: 'Gumbreg',
+    exampleWeekday: 'Kamis', examplePasaran: 'Paing', deity: 'Batara Sakri',
+    bird: 'Dares', tree: 'Beringin',
+    note: 'Naskah menyebut tajam pikiran pada contoh Kamis Paing.',
+    sourcePage: 30),
+  WukuProfile(wukuNumber: 14, sourceWukuName: 'Mandhasiya',
+    exampleWeekday: 'Jumat', examplePasaran: 'Pon', deity: 'Batara Brama',
+    bird: 'Platuk bawang', tree: 'Asam',
+    note: 'Naskah memberi keterangan “kuat” untuk contoh Jumat Pon; ejaan Mandhasiya berbeda dari BMKG Mandasia.',
+    sourcePage: 32),
+  WukuProfile(wukuNumber: 22, sourceWukuName: 'Wuye',
+    exampleWeekday: 'Sabtu', examplePasaran: 'Wage', deity: 'Batara Ekawarna',
+    bird: 'Uwur-uwur', tree: 'Siwalan',
+    note: 'Naskah menggambarkan cekatan dalam pekerjaan pada contoh Sabtu Wage.',
+    sourcePage: 33),
+  WukuProfile(wukuNumber: 30, sourceWukuName: 'Watugunung',
+    exampleWeekday: 'Minggu', examplePasaran: 'Kliwon', deity: 'Hyang Anantaboga',
+    bird: 'Gogik / gagak', tree: 'Gondopuro',
+    note: 'Naskah menyebut dikasihi banyak orang dan kebahagiaan di kemudian hari pada contoh Minggu Kliwon.',
+    sourcePage: 34),
+  WukuProfile(wukuNumber: 3, sourceWukuName: 'Wukir',
+    exampleWeekday: 'Senin', examplePasaran: 'Legi', deity: 'Batara Mahayekti',
+    bird: 'Tempua / manyar', tree: 'Nagasari',
+    note: 'Naskah menyebut kukuh dan kuat untuk contoh Senin Legi.',
+    sourcePage: 35),
+  WukuProfile(wukuNumber: 11, sourceWukuName: 'Galungan',
+    exampleWeekday: 'Selasa', examplePasaran: 'Paing', deity: 'Batara Kamajaya',
+    bird: 'Bidho', tree: 'Tayuman',
+    note: 'Naskah menggambarkan kedekatan dengan keluarga pada contoh Selasa Paing.',
+    sourcePage: 36),
+];
+
+List<WukuProfile> profilesForWuku(int wukuNumber) =>
+    wukuProfiles.where((p) => p.wukuNumber == wukuNumber).toList(growable: false);
+
+/// Tuesday Kliwon is recorded as "Wuku Pala" in the 1988 text.
+/// Pala is not in the BMKG 30-wuku list, so it is deliberately not mapped.
+const String excludedSourceEntryNote =
+    'Primbon 1988 juga memuat entri Selasa Kliwon bernama Wuku Pala/Palasia. '
+    'Nama ini tidak terdapat dalam daftar 30 wuku BMKG, sehingga tidak dipetakan '
+    'ke salah satu wuku dalam mesin tanggal aplikasi.';
