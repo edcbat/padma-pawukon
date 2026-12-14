@@ -1,18 +1,19 @@
-# PADMA PAWUKON 0.4.0
+# PADMA PAWUKON 0.5.0
 
 Offline-first Pawukon and weton app with Javanese heritage styling.
 
-## PADMA Motion & Expression
-- Android front-camera pose detection using ML Kit.
-- Detects 33 pose landmarks through ML Kit Pose Detection.
+## PADMA Motion, Skeleton & White Noise
+- Android camera selection supports front and rear cameras when both are exposed by the device.
+- ML Kit face detection draws a face bounding box; pose detection draws a stick-figure skeleton using visible body joints.
 - Heuristic visible gestures: left/right/both arms raised and arms open.
-- Movement level from normalized landmark displacement between consecutive camera frames.
-- Visible face cues: smile probability and eye-open probability.
-- Camera starts only after user action and Android permission; audio is disabled.
-- App stops the camera when the screen is left or the app is backgrounded.
-- No frames, photos, video, face templates or biometric identifiers are saved or uploaded.
+- Movement level comes from normalized landmark displacement between analyzed frames.
+- Face output is limited to model probabilities for smile-like pattern and eye openness; these are not emotion or mood readings.
+- White noise is generated offline in the app and played only after a user presses Play. It does not capture microphone input or detect speech.
+- Camera starts only after user action and Android permission; camera audio capture is disabled.
+- Camera and white noise stop when the app is backgrounded; white noise does not auto-resume.
+- No frames, photos, video, microphone recordings, face templates or biometric identifiers are saved or uploaded.
 
-The feature does not identify people and does not determine true emotions or psychological state. It reports visible cues only. A smile probability is not proof that someone is happy. Pose detection is a beta ML Kit feature and accuracy varies with device, lighting, distance and framing.
+The feature does not identify people, infer intent, or determine psychological state. A smile probability is not proof that someone is happy. White noise cannot verify or establish communication with any person or entity; perceived speech-like patterns can occur through ordinary auditory perception. Pose detection is a beta ML Kit feature; accuracy varies with device, lighting, distance, framing and occlusion.
 
 ## Android build
 - Flutter 3.24.5 / Dart-compatible package versions.
