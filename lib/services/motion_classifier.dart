@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui';
 
 class MotionAnalysis {
@@ -55,8 +56,7 @@ class MotionClassifier {
         rightShoulder != null &&
         leftWrist != null &&
         rightWrist != null) {
-      final shoulderWidth =
-          (rightShoulder.dx - leftShoulder.dx).abs();
+      final shoulderWidth = (rightShoulder.dx - leftShoulder.dx).abs();
       final wristWidth = (rightWrist.dx - leftWrist.dx).abs();
       gesture = shoulderWidth > 0 && wristWidth > shoulderWidth * 1.55
           ? 'Kedua lengan terbuka'
@@ -81,7 +81,7 @@ class MotionClassifier {
       if (old == null) continue;
       final dx = entry.value.dx - old.dx;
       final dy = entry.value.dy - old.dy;
-      totalDistance += (dx * dx + dy * dy).sqrt();
+      totalDistance += math.sqrt(dx * dx + dy * dy);
       compared++;
     }
 
@@ -99,18 +99,5 @@ class MotionClassifier {
       intensity: intensity,
       points: Map.unmodifiable(current),
     );
-  }
-}
-
-extension on double {
-  double sqrt() {
-    if (this <= 0) return 0;
-    var x = this;
-    var next = (x + 1) / 2;
-    while ((next - x).abs() > 0.000001) {
-      x = next;
-      next = (x + this / x) / 2;
-    }
-    return x;
   }
 }

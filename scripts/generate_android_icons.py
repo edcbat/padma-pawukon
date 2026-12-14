@@ -33,14 +33,14 @@ if MANIFEST.exists():
     if 'android.permission.CAMERA' not in raw:
         raw = re.sub(
             r'(<manifest[^>]*>)',
-            r'\\1\\n    <uses-permission android:name="android.permission.CAMERA" />',
+            r'\1\n    <uses-permission android:name="android.permission.CAMERA" />',
             raw,
             count=1,
         )
     if 'android.hardware.camera.any' not in raw:
         raw = raw.replace(
             '<uses-permission android:name="android.permission.CAMERA" />',
-            '<uses-permission android:name="android.permission.CAMERA" />\\n'
+            '<uses-permission android:name="android.permission.CAMERA" />\n'
             '    <uses-feature android:name="android.hardware.camera.any" android:required="false" />',
         )
     MANIFEST.write_text(raw, encoding="utf-8")
@@ -50,14 +50,14 @@ if GRADLE.exists():
     # ML Kit pose detection requires Android API 23+, and the selected compatible
     # ML Kit Flutter plugins compile against Android SDK 35 and Java 11.
     gradle, compile_count = re.subn(
-        r'(?m)^(\\s*compileSdk(?:Version)?\\s+).+$',
-        r'\\g<1>35',
+        r'(?m)^(\s*compileSdk(?:Version)?\s+).+$',
+        r'\g<1>35',
         gradle,
         count=1,
     )
     gradle, min_count = re.subn(
-        r'(?m)^(\\s*minSdk(?:Version)?\\s+).+$',
-        r'\\g<1>23',
+        r'(?m)^(\s*minSdk(?:Version)?\s+).+$',
+        r'\g<1>23',
         gradle,
         count=1,
     )
@@ -71,7 +71,7 @@ if GRADLE.exists():
     gradle = gradle.replace('jvmTarget = "1.8"', 'jvmTarget = "11"')
 
     if "DebugProbesKt.bin" not in gradle:
-        android_open = re.search(r"(?m)^android\\s*\\{\\s*$", gradle)
+        android_open = re.search(r"(?m)^android\s*\{\s*$", gradle)
         if not android_open:
             raise SystemExit("Could not find Android Gradle block to exclude debug-only resource.")
         exclusion = '''android {

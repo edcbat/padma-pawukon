@@ -291,12 +291,16 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
     switch (rotationDegrees) {
       case 0:
         rotation = InputImageRotation.rotation0deg;
+        break;
       case 90:
         rotation = InputImageRotation.rotation90deg;
+        break;
       case 180:
         rotation = InputImageRotation.rotation180deg;
+        break;
       case 270:
         rotation = InputImageRotation.rotation270deg;
+        break;
       default:
         return null;
     }
@@ -534,7 +538,6 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
           LinearProgressIndicator(
             value: _movementIntensity,
             minHeight: 8,
-            borderRadius: BorderRadius.circular(8),
             color: const Color(0xFF762434),
             backgroundColor: const Color(0xFFE2D2B7),
           ),

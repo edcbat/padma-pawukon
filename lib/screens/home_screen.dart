@@ -47,7 +47,7 @@ class HomeScreen extends StatelessWidget {
               _menuCard(context, Icons.sunny_snowing, 'Weton & Neptu', 'Saptawara dan pancawara', const WetonScreen()),
               _menuCard(context, Icons.history_edu_outlined, 'Riwayat Hitung', 'Catatan perhitungan lokal', const HistoryScreen()),
               _menuCard(context, Icons.menu_book_outlined, 'Sumber & Pakem', 'Referensi dan status audit', const ReferenceScreen()),
-              _menuCard(context, Icons.motion_photos_on_outlined, 'Motion Detector', 'Gerak tubuh & isyarat ekspresi', const MotionDetectorScreen()),
+              _menuCard(context, Icons.accessibility_new, 'Motion Detector', 'Gerak tubuh & isyarat ekspresi', const MotionDetectorScreen()),
             ],
           ),
           const SizedBox(height: 18), _cycleStrip(),
