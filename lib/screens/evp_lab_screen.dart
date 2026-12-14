@@ -5,7 +5,6 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:record/record.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -23,7 +22,6 @@ class EvpLabScreen extends StatefulWidget {
 
 class _EvpLabScreenState extends State<EvpLabScreen>
     with WidgetsBindingObserver {
-  final AudioRecorder _recorder = AudioRecorder();
   final EvpSessionLog _log = EvpSessionLog();
 
   StreamSubscription<AccelerometerEvent>? _accelerometerSub;
@@ -79,9 +77,10 @@ class _EvpLabScreenState extends State<EvpLabScreen>
   Future<void> _cleanup() async {
     await _cancelSensors();
     try {
-      if (_recording) await _recorder.stop();
+      if (_recording) {
+        await evpChannel.invokeMethod<String>('stopMicrophoneRecording');
+      }
     } catch (_) {}
-    await _recorder.dispose();
   }
 
   Future<void> _checkRadio() async {
@@ -239,28 +238,20 @@ class _EvpLabScreenState extends State<EvpLabScreen>
       _error = null;
     });
     try {
-      if (!await _recorder.hasPermission()) {
-        throw StateError('Izin mikrofon tidak diberikan.');
-      }
-      if (!mounted || !_sessionActive) return;
       final directory = await _evidenceDirectory();
       final file = File(directory.path + '/PADMA_EVP_' + _fileStamp() + '.wav');
-      await _recorder.start(
-        const RecordConfig(
-          encoder: AudioEncoder.wav,
-          sampleRate: 44100,
-          numChannels: 1,
-          autoGain: false,
-          echoCancel: false,
-          noiseSuppress: false,
-        ),
-        path: file.path,
+      final startedPath = await evpChannel.invokeMethod<String>(
+        'startMicrophoneRecording',
+        <String, Object>{'path': file.path},
       );
+      if (startedPath == null) {
+        throw StateError('Izin mikrofon ditolak atau perekaman tidak dapat dimulai.');
+      }
       if (!mounted) {
-        await _recorder.stop();
+        await evpChannel.invokeMethod<String>('stopMicrophoneRecording');
         return;
       }
-      _audioPath = file.path;
+      _audioPath = startedPath;
       _log.addMarker('MIC_RECORDING_START');
       setState(() => _recording = true);
     } catch (error) {
@@ -276,12 +267,13 @@ class _EvpLabScreenState extends State<EvpLabScreen>
     if (!_recording || _recordingBusy) return;
     setState(() => _recordingBusy = true);
     try {
-      final path = await _recorder.stop();
+      final path =
+          await evpChannel.invokeMethod<String>('stopMicrophoneRecording');
       if (path != null && path.isNotEmpty) _audioPath = path;
       _log.addMarker('MIC_RECORDING_STOP');
       if (mounted) {
         setState(() => _recording = false);
-        if (!silent) _showMessage('File WAV selesai disimpan.');
+        if (!silent) _showMessage('File WAV PCM selesai disimpan.');
       }
     } catch (error) {
       if (mounted) {
