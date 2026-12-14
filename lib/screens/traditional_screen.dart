@@ -78,8 +78,8 @@ class _TraditionalScreenState extends State<TraditionalScreen> {
         child: SvgPicture.asset('assets/branding/gunungan.svg', width: 38, height: 38))],
     ),
     body: Stack(children: [
-      Positioned.fill(child: BatikKawungPattern(
-        color: const Color(0x147A2635))),
+      const Positioned.fill(child: BatikKawungPattern(
+        color: Color(0x147A2635))),
       ListView(padding: const EdgeInsets.all(18), children: [
         Container(
           padding: const EdgeInsets.all(18),
