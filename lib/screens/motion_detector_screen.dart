@@ -558,21 +558,15 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
           if (camera != null && camera.value.isInitialized && _running)
             ClipRRect(
               borderRadius: BorderRadius.circular(14),
-              child: AspectRatio(
-                aspectRatio: camera.value.aspectRatio,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    CameraPreview(camera),
-                    CustomPaint(
-                      painter: _DetectionOverlayPainter(
-                        points: _overlayPoints,
-                        faceBounds: _faceBoundsNormalized,
-                        mirrorPreview: camera.description.lensDirection ==
-                            CameraLensDirection.front,
-                      ),
-                    ),
-                  ],
+              child: CameraPreview(
+                camera,
+                child: CustomPaint(
+                  painter: _DetectionOverlayPainter(
+                    points: _overlayPoints,
+                    faceBounds: _faceBoundsNormalized,
+                    mirrorPreview: camera.description.lensDirection ==
+                        CameraLensDirection.front,
+                  ),
                 ),
               ),
             )
