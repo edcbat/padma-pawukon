@@ -151,10 +151,10 @@ if GRADLE.exists():
         raise SystemExit("Could not safely set Android compileSdk 35 and minSdk 23.")
 
     gradle = gradle.replace(
-        "JavaVersion.VERSION_1_8", "JavaVersion.VERSION_11"
+        "JavaVersion.VERSION_1_8", "JavaVersion.VERSION_17"
     )
-    gradle = gradle.replace("jvmTarget = '1.8'", "jvmTarget = '11'")
-    gradle = gradle.replace('jvmTarget = "1.8"', 'jvmTarget = "11"')
+    gradle = gradle.replace("jvmTarget = '1.8'", "jvmTarget = '17'")
+    gradle = gradle.replace('jvmTarget = "1.8"', 'jvmTarget = "17"')
 
     if "DebugProbesKt.bin" not in gradle:
         android_open = re.search(r"(?m)^android\s*\{\s*$", gradle)

@@ -32,7 +32,7 @@ The EVP recorder uses the microphone, not the FM tuner. It does not ingest audio
 
 ## Android build
 - Flutter 3.24.5 / Dart-compatible package versions.
-- Android minSdk 23, compileSdk 35, Java 11 for selected ML Kit packages.
+- Android minSdk 23, compileSdk 35, Java 17 for selected ML Kit packages.
 - ARM64 release APK via GitHub Actions.
 - CI runs `flutter pub get`, `flutter analyze --no-fatal-infos`, `flutter test`, and an optimized ARM64 release build.
 
