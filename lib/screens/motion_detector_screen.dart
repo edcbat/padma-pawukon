@@ -3,6 +3,8 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:audioplayers/audioplayers.dart';
+
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show DeviceOrientation;
@@ -10,6 +12,7 @@ import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
 import 'package:google_mlkit_pose_detection/google_mlkit_pose_detection.dart';
 
 import '../services/motion_classifier.dart';
+import '../services/white_noise_generator.dart';
 import '../widgets/batik_pattern.dart';
 
 class MotionDetectorScreen extends StatefulWidget {
@@ -29,7 +32,19 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
   );
 
   CameraController? _camera;
+  final AudioPlayer _whiteNoisePlayer = AudioPlayer();
+  late final Uint8List _whiteNoiseBytes = WhiteNoiseGenerator.createWav();
   Future<void>? _processing;
+  Future<void>? _pendingCameraRelease;
+  CameraLensDirection _preferredLensDirection = CameraLensDirection.front;
+  bool _canSwitchCamera = false;
+  bool _switchingCamera = false;
+  bool _whiteNoisePlaying = false;
+  double _whiteNoiseVolume = 0.08;
+  Rect? _faceBoundsNormalized;
+  Map<String, ui.Offset> _overlayPoints = const {};
+  double? _leftEyeProbability;
+  double? _rightEyeProbability;
   bool _wantsCamera = false;
   bool _appResumed = true;
   bool _starting = false;
@@ -40,9 +55,7 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
   String _gesture = 'Belum dianalisis';
   String _movement = 'Belum dianalisis';
   String _smileCue = 'Belum dianalisis';
-  String _eyeCue = 'Belum dianalisis';
   double _movementIntensity = 0;
-  double? _smileProbability;
   Map<String, ui.Offset>? _previousPoints;
   int _framesAnalysed = 0;
 
@@ -63,9 +76,20 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _appResumed = state == AppLifecycleState.resumed;
     if (!_appResumed && _wantsCamera) {
-      unawaited(_releaseCamera());
+      _pendingCameraRelease = _releaseCamera();
+      unawaited(_stopWhiteNoise());
     } else if (_appResumed && _wantsCamera && !_running) {
-      unawaited(_startCamera());
+      final pending = _pendingCameraRelease;
+      if (pending == null) {
+        unawaited(_startCamera());
+      } else {
+        unawaited(pending.whenComplete(() {
+          _pendingCameraRelease = null;
+          if (_appResumed && _wantsCamera && mounted && !_disposed) {
+            _startCamera();
+          }
+        }));
+      }
     }
   }
 
@@ -92,10 +116,15 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
       if (cameras.isEmpty) {
         throw StateError('Kamera tidak ditemukan pada perangkat ini.');
       }
+      _canSwitchCamera = cameras.any((camera) =>
+              camera.lensDirection == CameraLensDirection.front) &&
+          cameras.any((camera) =>
+              camera.lensDirection == CameraLensDirection.back);
       final selected = cameras.firstWhere(
-        (camera) => camera.lensDirection == CameraLensDirection.front,
+        (camera) => camera.lensDirection == _preferredLensDirection,
         orElse: () => cameras.first,
       );
+      _preferredLensDirection = selected.lensDirection;
 
       candidate = CameraController(
         selected,
@@ -141,11 +170,35 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
         _gesture = 'Deteksi dihentikan';
         _movement = 'Tidak ada pemindaian kamera';
         _smileCue = 'Tidak dianalisis';
-        _eyeCue = 'Tidak dianalisis';
-        _smileProbability = null;
         _movementIntensity = 0;
         _previousPoints = null;
+        _overlayPoints = const {};
+        _faceBoundsNormalized = null;
+        _leftEyeProbability = null;
+        _rightEyeProbability = null;
       });
+    }
+  }
+
+  Future<void> _switchCamera() async {
+    if (!_running || _starting || _switchingCamera || !_wantsCamera ||
+        !_canSwitchCamera) return;
+    setState(() => _switchingCamera = true);
+    try {
+      final nextDirection =
+          _preferredLensDirection == CameraLensDirection.front
+              ? CameraLensDirection.back
+              : CameraLensDirection.front;
+      _wantsCamera = false;
+      await _releaseCamera();
+      _previousPoints = null;
+      _overlayPoints = const {};
+      _faceBoundsNormalized = null;
+      _preferredLensDirection = nextDirection;
+      _wantsCamera = true;
+      if (_appResumed && mounted && !_disposed) await _startCamera();
+    } finally {
+      if (mounted) setState(() => _switchingCamera = false);
     }
   }
 
@@ -203,19 +256,33 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
       );
       _previousPoints = points.isEmpty ? null : analysis.points;
 
-      final face = faces.isEmpty ? null : faces.first;
+      final face = faces.isEmpty
+          ? null
+          : faces.reduce((a, b) =>
+              a.boundingBox.width * a.boundingBox.height >=
+                      b.boundingBox.width * b.boundingBox.height ? a : b);
       final smile = face?.smilingProbability;
       final leftEye = face?.leftEyeOpenProbability;
       final rightEye = face?.rightEyeOpenProbability;
+      final box = face?.boundingBox;
+      final normalizedBox = box == null
+          ? null
+          : Rect.fromLTRB(
+              (box.left / image.width).clamp(0.0, 1.0).toDouble(),
+              (box.top / image.height).clamp(0.0, 1.0).toDouble(),
+              (box.right / image.width).clamp(0.0, 1.0).toDouble(),
+              (box.bottom / image.height).clamp(0.0, 1.0).toDouble());
 
       setState(() {
         _framesAnalysed++;
+        _overlayPoints = Map.unmodifiable(points);
+        _faceBoundsNormalized = normalizedBox;
+        _leftEyeProbability = leftEye;
+        _rightEyeProbability = rightEye;
         _gesture = analysis.gesture;
         _movement = analysis.movement;
         _movementIntensity = analysis.intensity;
-        _smileProbability = smile;
         _smileCue = _smileLabel(smile);
-        _eyeCue = _eyeLabel(leftEye, rightEye);
       });
     } catch (e) {
       if (mounted && !_disposed) {
@@ -224,20 +291,13 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
     }
   }
 
-  String _smileLabel(double? probability) {
-    if (probability == null) return 'Isyarat senyum belum tersedia';
-    if (probability >= 0.70) return 'Sinyal senyum terlihat';
-    if (probability <= 0.25) return 'Sinyal senyum rendah';
-    return 'Sinyal senyum belum jelas';
-  }
+  String _smileLabel(double? probability) => probability == null
+      ? 'Belum tersedia'
+      : '${(probability * 100).round()}% kemungkinan pola senyum menurut model';
 
-  String _eyeLabel(double? left, double? right) {
-    if (left == null || right == null) return 'Status mata belum tersedia';
-    final average = (left + right) / 2;
-    if (average >= 0.70) return 'Kedua mata terdeteksi terbuka';
-    if (average <= 0.25) return 'Kedua mata terdeteksi tertutup';
-    return 'Status mata tidak pasti';
-  }
+  String _eyeLabel(double? probability) => probability == null
+      ? 'Belum tersedia'
+      : '${(probability * 100).round()}% kemungkinan terbuka menurut model';
 
   Map<String, ui.Offset> _extractKeyPoints(
     Pose pose,
@@ -245,6 +305,7 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
     int height,
   ) {
     const requested = <String, PoseLandmarkType>{
+      'nose': PoseLandmarkType.nose,
       'leftShoulder': PoseLandmarkType.leftShoulder,
       'rightShoulder': PoseLandmarkType.rightShoulder,
       'leftElbow': PoseLandmarkType.leftElbow,
@@ -257,6 +318,8 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
       'rightKnee': PoseLandmarkType.rightKnee,
       'leftAnkle': PoseLandmarkType.leftAnkle,
       'rightAnkle': PoseLandmarkType.rightAnkle,
+      'leftFoot': PoseLandmarkType.leftFootIndex,
+      'rightFoot': PoseLandmarkType.rightFootIndex,
     };
 
     final points = <String, ui.Offset>{};
@@ -363,6 +426,36 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
     return output;
   }
 
+  Future<void> _startWhiteNoise() async {
+    if (_whiteNoisePlaying || _disposed) return;
+    try {
+      await _whiteNoisePlayer.setReleaseMode(ReleaseMode.loop);
+      await _whiteNoisePlayer.setVolume(_whiteNoiseVolume);
+      await _whiteNoisePlayer.play(
+        BytesSource(_whiteNoiseBytes, mimeType: 'audio/wav'),
+      );
+      if (mounted && !_disposed) setState(() => _whiteNoisePlaying = true);
+    } catch (e) {
+      if (mounted && !_disposed) {
+        setState(() => _error = 'White noise tidak dapat diputar: $e');
+      }
+    }
+  }
+
+  Future<void> _stopWhiteNoise() async {
+    try { await _whiteNoisePlayer.stop(); } catch (_) {}
+    if (mounted) {
+      setState(() => _whiteNoisePlaying = false);
+    } else {
+      _whiteNoisePlaying = false;
+    }
+  }
+
+  void _changeWhiteNoiseVolume(double value) {
+    setState(() => _whiteNoiseVolume = value);
+    if (_whiteNoisePlaying) unawaited(_whiteNoisePlayer.setVolume(value));
+  }
+
   @override
   void dispose() {
     _disposed = true;
@@ -374,6 +467,8 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
 
   Future<void> _shutdown() async {
     await _releaseCamera();
+    await _stopWhiteNoise();
+    await _whiteNoisePlayer.dispose();
     try {
       await _poseDetector.close();
     } catch (_) {}
@@ -402,6 +497,8 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
               _movementCard(),
               const SizedBox(height: 14),
               _expressionCard(),
+              const SizedBox(height: 14),
+              _whiteNoiseCard(),
               const SizedBox(height: 14),
               _privacyCard(),
               if (_error != null) ...[
@@ -440,7 +537,7 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
           style: TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w900)),
         SizedBox(height: 6),
         Text(
-          'Deteksi postur, gerakan tubuh, gestur lengan, dan isyarat ekspresi wajah melalui kamera depan.',
+          'Deteksi visual melalui kamera depan atau belakang, dengan kotak wajah dan kerangka stikman.',
           style: TextStyle(color: Color(0xFFF3E8D7), fontSize: 12, height: 1.45),
         ),
       ],
@@ -454,7 +551,7 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text('KAMERA DEPAN',
+          Text(_preferredLensDirection == CameraLensDirection.front ? 'KAMERA DEPAN' : 'KAMERA BELAKANG',
             style: TextStyle(color: Color(0xFF742737), fontWeight: FontWeight.w900, letterSpacing: 1.1)),
           const SizedBox(height: 10),
           if (camera != null && camera.value.isInitialized && _running)
@@ -462,7 +559,20 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
               borderRadius: BorderRadius.circular(14),
               child: AspectRatio(
                 aspectRatio: camera.value.aspectRatio,
-                child: CameraPreview(camera),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    CameraPreview(camera),
+                    CustomPaint(
+                      painter: _DetectionOverlayPainter(
+                        points: _overlayPoints,
+                        faceBounds: _faceBoundsNormalized,
+                        mirrorPreview: camera.description.lensDirection ==
+                            CameraLensDirection.front,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             )
           else
@@ -498,6 +608,18 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
             }),
             icon: Icon(_running ? Icons.stop_circle_outlined : Icons.play_circle_outline),
             label: Text(_running ? 'Hentikan deteksi' : 'Izinkan & mulai kamera'),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: _running && !_starting && !_switchingCamera && _canSwitchCamera
+                ? _switchCamera
+                : null,
+            icon: const Icon(Icons.flip_camera_android),
+            label: Text(_switchingCamera
+                ? 'Mengganti kamera…'
+                : _canSwitchCamera
+                    ? 'Ganti kamera depan / belakang'
+                    : 'Perangkat hanya menyediakan satu kamera'),
           ),
           const SizedBox(height: 6),
           Text(
@@ -558,23 +680,18 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('ISYARAT EKSPRESI WAJAH',
-            style: TextStyle(color: Color(0xFF742737), fontWeight: FontWeight.w900, letterSpacing: 1.1)),
+          const Text('INDIKATOR VISUAL WAJAH',
+            style: TextStyle(color: Color(0xFF742737),
+                fontWeight: FontWeight.w900, letterSpacing: 1.1)),
           const SizedBox(height: 10),
-          _signalRow('Senyum', _smileCue),
-          if (_smileProbability != null)
-            Padding(
-              padding: const EdgeInsets.only(left: 2, top: 3, bottom: 8),
-              child: Text(
-                'Indikator model: ${(_smileProbability! * 100).round()}%',
-                style: const TextStyle(fontSize: 10, color: Color(0xFF806F5C)),
-              ),
-            ),
+          _signalRow('Pola senyum', _smileCue),
           const Divider(height: 18),
-          _signalRow('Mata', _eyeCue),
-          const SizedBox(height: 8),
+          _signalRow('Mata kiri', _eyeLabel(_leftEyeProbability)),
+          const SizedBox(height: 6),
+          _signalRow('Mata kanan', _eyeLabel(_rightEyeProbability)),
+          const SizedBox(height: 10),
           const Text(
-            'Ini hanya indikator visual seperti senyum dan keterbukaan mata. Aplikasi tidak dapat memastikan seseorang sedang bahagia, sedih, marah, takut, atau mengetahui perasaan sebenarnya dari wajah.',
+            'Angka adalah probabilitas keluaran model untuk pola visual senyum dan keterbukaan mata. Ini bukan pengukur suasana hati, niat, kejujuran, rasa takut, kesedihan, atau perasaan seseorang. Nilai dapat keliru karena sudut wajah, cahaya, kacamata, dan kualitas kamera.',
             style: TextStyle(fontSize: 11, height: 1.45, color: Color(0xFF68543F)),
           ),
         ],
@@ -586,13 +703,66 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       SizedBox(
-        width: 66,
+        width: 104,
         child: Text(label,
           style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
       ),
       Expanded(child: Text(value,
         style: const TextStyle(fontSize: 12, color: Color(0xFF4A2025)))),
     ],
+  );
+
+
+  Widget _whiteNoiseCard() => Card(
+    color: const Color(0xFFF2E7D2),
+    child: Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('WHITE NOISE • AUDIO EKSPERIMEN',
+            style: TextStyle(color: Color(0xFF742737),
+              fontWeight: FontWeight.w900, letterSpacing: 0.6)),
+          const SizedBox(height: 8),
+          const Text(
+            'Derau putih dibuat secara lokal untuk eksperimen audio. Pemutaran tidak memakai mikrofon, tidak merekam suara sekitar, tidak mendeteksi ucapan, dan tidak dapat memastikan adanya komunikasi atau kehadiran pihak lain.',
+            style: TextStyle(fontSize: 11, height: 1.45, color: Color(0xFF68543F)),
+          ),
+          const SizedBox(height: 12),
+          Row(children: [
+            Expanded(child: Text(
+              'Volume keluaran: ${(_whiteNoiseVolume * 100).round()}%',
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700))),
+            Text(_whiteNoisePlaying ? 'Diputar' : 'Berhenti',
+              style: const TextStyle(fontSize: 11, color: Color(0xFF806F5C))),
+          ]),
+          Slider(
+            value: _whiteNoiseVolume, min: 0.02, max: 0.20, divisions: 18,
+            label: '${(_whiteNoiseVolume * 100).round()}%',
+            activeColor: const Color(0xFF762434),
+            onChanged: _changeWhiteNoiseVolume,
+          ),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: _whiteNoisePlaying ? _stopWhiteNoise : _startWhiteNoise,
+              icon: Icon(_whiteNoisePlaying
+                  ? Icons.stop_circle_outlined : Icons.play_circle_outline),
+              label: Text(_whiteNoisePlaying
+                  ? 'Hentikan white noise' : 'Putar white noise'),
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFF792637),
+                foregroundColor: const Color(0xFFFFE8B1)),
+            ),
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Mulai dari volume rendah dan hentikan bila telinga tidak nyaman. Suara acak dapat terdengar seperti kata atau pola akibat persepsi pendengar; hal itu bukan bukti komunikasi.',
+            style: TextStyle(fontSize: 10, height: 1.4, color: Color(0xFF806F5C)),
+          ),
+        ],
+      ),
+    ),
   );
 
   Widget _privacyCard() => const Card(
@@ -622,4 +792,81 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
       ),
     ),
   );
+}
+
+
+class _DetectionOverlayPainter extends CustomPainter {
+  const _DetectionOverlayPainter({
+    required this.points,
+    required this.faceBounds,
+    required this.mirrorPreview,
+  });
+  final Map<String, ui.Offset> points;
+  final Rect? faceBounds;
+  final bool mirrorPreview;
+
+  static const List<(String, String)> bones = [
+    ('nose', 'leftShoulder'), ('nose', 'rightShoulder'),
+    ('leftShoulder', 'rightShoulder'),
+    ('leftShoulder', 'leftElbow'), ('leftElbow', 'leftWrist'),
+    ('rightShoulder', 'rightElbow'), ('rightElbow', 'rightWrist'),
+    ('leftShoulder', 'leftHip'), ('rightShoulder', 'rightHip'),
+    ('leftHip', 'rightHip'),
+    ('leftHip', 'leftKnee'), ('leftKnee', 'leftAnkle'),
+    ('leftAnkle', 'leftFoot'),
+    ('rightHip', 'rightKnee'), ('rightKnee', 'rightAnkle'),
+    ('rightAnkle', 'rightFoot'),
+  ];
+
+  ui.Offset _map(ui.Offset p, Size size) => ui.Offset(
+    (mirrorPreview ? 1 - p.dx : p.dx).clamp(0.0, 1.0) * size.width,
+    p.dy.clamp(0.0, 1.0) * size.height,
+  );
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final line = Paint()
+      ..color = const Color(0xFFFFD36E)
+      ..strokeWidth = 3
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+    final joint = Paint()..color = const Color(0xFFFFF2C6);
+    for (final bone in bones) {
+      final a = points[bone.$1];
+      final b = points[bone.$2];
+      if (a != null && b != null) canvas.drawLine(_map(a, size), _map(b, size), line);
+    }
+    for (final point in points.values) {
+      canvas.drawCircle(_map(point, size), 4, joint);
+    }
+    final box = faceBounds;
+    if (box != null) {
+      final left = mirrorPreview ? 1 - box.right : box.left;
+      final right = mirrorPreview ? 1 - box.left : box.right;
+      final rect = Rect.fromLTRB(left * size.width, box.top * size.height,
+          right * size.width, box.bottom * size.height);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(rect, const Radius.circular(8)),
+        Paint()
+          ..color = const Color(0xFF65E6A5)
+          ..strokeWidth = 2.5
+          ..style = PaintingStyle.stroke,
+      );
+      final tag = Rect.fromLTWH(rect.left,
+          (rect.top - 22).clamp(0.0, size.height - 20), 52, 20);
+      canvas.drawRRect(RRect.fromRectAndRadius(tag, const Radius.circular(4)),
+          Paint()..color = const Color(0xCC153B2B));
+      final label = TextPainter(
+        text: const TextSpan(text: 'WAJAH', style: TextStyle(
+          color: Colors.white, fontSize: 10, fontWeight: FontWeight.w800)),
+        textDirection: TextDirection.ltr,
+      )..layout(maxWidth: 48);
+      label.paint(canvas, Offset(tag.left + 4, tag.top + 3));
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DetectionOverlayPainter oldDelegate) =>
+      oldDelegate.points != points || oldDelegate.faceBounds != faceBounds ||
+      oldDelegate.mirrorPreview != mirrorPreview;
 }
