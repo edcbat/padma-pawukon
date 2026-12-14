@@ -40,7 +40,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
         if (snapshot.connectionState == ConnectionState.waiting) return const Center(child: CircularProgressIndicator());
         if (snapshot.hasError) return Center(child: Text('Gagal membaca riwayat: ${snapshot.error}'));
         final rows = snapshot.data ?? [];
-        if (rows.isEmpty) return const Center(child: Padding(
+        if (rows.isEmpty) {
+          return const Center(child: Padding(
           padding: EdgeInsets.all(28),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Icon(Icons.history, size: 52, color: Color(0xFF9B8064)),
@@ -51,6 +52,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
               textAlign: TextAlign.center, style: TextStyle(color: Colors.black54)),
           ]),
         ));
+        }
         return RefreshIndicator(
           onRefresh: () async => refresh(),
           child: ListView.builder(
