@@ -10,6 +10,7 @@ import 'weton_screen.dart';
 import 'history_screen.dart';
 import 'reference_screen.dart';
 import 'motion_detector_screen.dart';
+import 'evp_lab_screen.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
@@ -48,12 +49,13 @@ class HomeScreen extends StatelessWidget {
               _menuCard(context, Icons.history_edu_outlined, 'Riwayat Hitung', 'Catatan perhitungan lokal', const HistoryScreen()),
               _menuCard(context, Icons.menu_book_outlined, 'Sumber & Pakem', 'Referensi dan status audit', const ReferenceScreen()),
               _menuCard(context, Icons.accessibility_new, 'Motion Detector', 'Skeleton, kotak wajah & white noise', const MotionDetectorScreen()),
+              _menuCard(context, Icons.radar, 'PADMA EVP LAB', 'Sensor, radio, rekaman & log sesi', const EvpLabScreen()),
             ],
           ),
           const SizedBox(height: 18), _cycleStrip(),
           const SizedBox(height: 18), const BrandFooter(),
           const SizedBox(height: 12),
-          const Center(child: Text('VERSI 0.5.0  •  MOTION, SKELETON & WHITE NOISE',
+          const Center(child: Text('VERSI 0.6.0  •  EVP LAB & SENSOR MONITOR',
             style: TextStyle(fontSize: 9, letterSpacing: 1.3, color: Color(0xFF907E64)))),
         ]),
       )),

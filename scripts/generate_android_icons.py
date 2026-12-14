@@ -30,20 +30,106 @@ if adaptive.exists():
 if MANIFEST.exists():
     raw = MANIFEST.read_text(encoding="utf-8")
     raw = raw.replace('android:label="padma_pawukon"', 'android:label="PADMA PAWUKON"')
-    if 'android.permission.CAMERA' not in raw:
-        raw = re.sub(
-            r'(<manifest[^>]*>)',
-            r'\1\n    <uses-permission android:name="android.permission.CAMERA" />',
-            raw,
-            count=1,
-        )
-    if 'android.hardware.camera.any' not in raw:
+
+    for permission in (
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO",
+    ):
+        if permission not in raw:
+            raw = re.sub(
+                r'(<manifest[^>]*>)',
+                r'\1\n    <uses-permission android:name="' + permission + '" />',
+                raw,
+                count=1,
+            )
+
+    if "android.hardware.camera.any" not in raw:
         raw = raw.replace(
             '<uses-permission android:name="android.permission.CAMERA" />',
             '<uses-permission android:name="android.permission.CAMERA" />\n'
             '    <uses-feature android:name="android.hardware.camera.any" android:required="false" />',
         )
+
+    if "<queries>" not in raw:
+        raw = raw.replace(
+            "<application",
+            '    <queries>\n'
+            '        <package android:name="com.sec.android.app.fm" />\n'
+            '        <package android:name="com.sec.android.app.fmradio" />\n'
+            '    </queries>\n    <application',
+            1,
+        )
+
     MANIFEST.write_text(raw, encoding="utf-8")
+
+# Open the stock Samsung Radio app only; this does not scan or control FM.
+main_activity_candidates = list(
+    (ROOT / "android" / "app" / "src" / "main" / "kotlin").rglob("MainActivity.kt")
+)
+if main_activity_candidates:
+    main_activity = main_activity_candidates[0]
+    original = main_activity.read_text(encoding="utf-8")
+    match = re.search(r"(?m)^package\s+([A-Za-z0-9_.]+)", original)
+    package_name = match.group(1) if match else "id.padmaproject.padma_pawukon"
+else:
+    package_name = "id.padmaproject.padma_pawukon"
+    main_activity = (
+        ROOT / "android" / "app" / "src" / "main" / "kotlin"
+        / Path(*package_name.split("."))
+        / "MainActivity.kt"
+    )
+    main_activity.parent.mkdir(parents=True, exist_ok=True)
+
+main_activity.write_text(
+    f"""package {package_name}
+
+import android.content.Intent
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+
+class MainActivity : FlutterActivity() {{
+    private val channelName = "id.padmaproject.padma_pawukon/evp"
+    private val radioPackages = listOf(
+        "com.sec.android.app.fm",
+        "com.sec.android.app.fmradio"
+    )
+
+    private fun radioIntent(): Intent? {{
+        for (radioPackage in radioPackages) {{
+            val intent = packageManager.getLaunchIntentForPackage(radioPackage)
+            if (intent != null) return intent
+        }}
+        return null
+    }}
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {{
+        super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
+            .setMethodCallHandler {{ call, result ->
+                when (call.method) {{
+                    "isSamsungRadioInstalled" -> result.success(radioIntent() != null)
+                    "openSamsungRadio" -> {{
+                        val intent = radioIntent()
+                        if (intent == null) {{
+                            result.success(false)
+                        }} else {{
+                            try {{
+                                startActivity(intent)
+                                result.success(true)
+                            }} catch (error: Exception) {{
+                                result.error("RADIO_LAUNCH_FAILED", error.message, null)
+                            }}
+                        }}
+                    }}
+                    else -> result.notImplemented()
+                }}
+            }}
+    }}
+}}
+""",
+    encoding="utf-8",
+)
 
 if GRADLE.exists():
     gradle = GRADLE.read_text(encoding="utf-8")

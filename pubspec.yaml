@@ -1,7 +1,7 @@
 name: padma_pawukon
 description: Offline Javanese calendar, Pawukon and motion-expression research application.
 publish_to: none
-version: 0.5.0+7
+version: 0.6.0+8
 environment:
   sdk: '>=3.3.0 <4.0.0'
 dependencies:
@@ -12,9 +12,13 @@ dependencies:
   intl: ^0.19.0
   sqflite: ^2.3.3+1
   path: ^1.9.0
+  path_provider: ^2.1.5
   flutter_svg: ^2.0.10+1
   camera: ^0.10.6
   audioplayers: ^6.4.0
+  record: ^6.2.1
+  sensors_plus: ^6.1.2
+  share_plus: ^10.1.4
   google_mlkit_commons: ^0.11.0
   google_mlkit_face_detection: ^0.13.1
   google_mlkit_pose_detection: ^0.14.0
