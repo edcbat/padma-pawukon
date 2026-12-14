@@ -33,7 +33,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Kalender Pawukon')),
       body: Stack(children: [
-        Positioned.fill(child: BatikKawungPattern(color: const Color(0x127A2635))),
+        const Positioned.fill(child: BatikKawungPattern(color: Color(0x127A2635))),
         ListView(padding: const EdgeInsets.all(18), children: [
           Container(
             padding: const EdgeInsets.all(18),
