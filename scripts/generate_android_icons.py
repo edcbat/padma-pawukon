@@ -6,6 +6,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SVG = ROOT / "assets" / "branding" / "gunungan.svg"
 PNG = ROOT / "assets" / "generated" / "gunungan_app_icon.png"
 GRADLE = ROOT / "android" / "app" / "build.gradle"
+MANIFEST = ROOT / "android" / "app" / "src" / "main" / "AndroidManifest.xml"
 PNG.parent.mkdir(parents=True, exist_ok=True)
 
 def render(path: Path, size: int) -> None:
@@ -22,24 +23,55 @@ for density, size in {
 }.items():
     render(ROOT / "android" / "app" / "src" / "main" / "res" / density / "ic_launcher.png", size)
 
-# Use density-specific PNGs as the launcher artwork on all supported Android versions.
 adaptive = ROOT / "android" / "app" / "src" / "main" / "res" / "mipmap-anydpi-v26" / "ic_launcher.xml"
 if adaptive.exists():
     adaptive.unlink()
 
-manifest = ROOT / "android" / "app" / "src" / "main" / "AndroidManifest.xml"
-if manifest.exists():
-    raw = manifest.read_text(encoding="utf-8")
+if MANIFEST.exists():
+    raw = MANIFEST.read_text(encoding="utf-8")
     raw = raw.replace('android:label="padma_pawukon"', 'android:label="PADMA PAWUKON"')
-    manifest.write_text(raw, encoding="utf-8")
+    if 'android.permission.CAMERA' not in raw:
+        raw = re.sub(
+            r'(<manifest[^>]*>)',
+            r'\\1\\n    <uses-permission android:name="android.permission.CAMERA" />',
+            raw,
+            count=1,
+        )
+    if 'android.hardware.camera.any' not in raw:
+        raw = raw.replace(
+            '<uses-permission android:name="android.permission.CAMERA" />',
+            '<uses-permission android:name="android.permission.CAMERA" />\\n'
+            '    <uses-feature android:name="android.hardware.camera.any" android:required="false" />',
+        )
+    MANIFEST.write_text(raw, encoding="utf-8")
 
-# Kotlin coroutines ships this debugger-only resource in its core artifact.
-# Official kotlinx.coroutines Android guidance permits excluding it without loss
-# of coroutine functionality. This is release hygiene, not a malware verdict.
 if GRADLE.exists():
     gradle = GRADLE.read_text(encoding="utf-8")
+    # ML Kit pose detection requires Android API 23+, and the selected compatible
+    # ML Kit Flutter plugins compile against Android SDK 35 and Java 11.
+    gradle, compile_count = re.subn(
+        r'(?m)^(\\s*compileSdk(?:Version)?\\s+).+$',
+        r'\\g<1>35',
+        gradle,
+        count=1,
+    )
+    gradle, min_count = re.subn(
+        r'(?m)^(\\s*minSdk(?:Version)?\\s+).+$',
+        r'\\g<1>23',
+        gradle,
+        count=1,
+    )
+    if compile_count != 1 or min_count != 1:
+        raise SystemExit("Could not safely set Android compileSdk 35 and minSdk 23.")
+
+    gradle = gradle.replace(
+        "JavaVersion.VERSION_1_8", "JavaVersion.VERSION_11"
+    )
+    gradle = gradle.replace("jvmTarget = '1.8'", "jvmTarget = '11'")
+    gradle = gradle.replace('jvmTarget = "1.8"', 'jvmTarget = "11"')
+
     if "DebugProbesKt.bin" not in gradle:
-        android_open = re.search(r"(?m)^android\s*\{\s*$", gradle)
+        android_open = re.search(r"(?m)^android\\s*\\{\\s*$", gradle)
         if not android_open:
             raise SystemExit("Could not find Android Gradle block to exclude debug-only resource.")
         exclusion = '''android {
@@ -50,4 +82,4 @@ if GRADLE.exists():
     }
 '''
         gradle = gradle[:android_open.start()] + exclusion + gradle[android_open.end():]
-        GRADLE.write_text(gradle, encoding="utf-8")
+    GRADLE.write_text(gradle, encoding="utf-8")
