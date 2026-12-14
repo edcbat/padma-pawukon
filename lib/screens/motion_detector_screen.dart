@@ -41,8 +41,11 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
   bool _switchingCamera = false;
   bool _whiteNoisePlaying = false;
   double _whiteNoiseVolume = 0.08;
-  Rect? _faceBoundsNormalized;
+  Rect? _faceBounds;
   Map<String, ui.Offset> _overlayPoints = const {};
+  ui.Size? _overlayImageSize;
+  InputImageRotation? _overlayRotation;
+  CameraLensDirection? _overlayLensDirection;
   double? _leftEyeProbability;
   double? _rightEyeProbability;
   bool _wantsCamera = false;
@@ -174,7 +177,10 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
         _movementIntensity = 0;
         _previousPoints = null;
         _overlayPoints = const {};
-        _faceBoundsNormalized = null;
+        _faceBounds = null;
+        _overlayImageSize = null;
+        _overlayRotation = null;
+        _overlayLensDirection = null;
         _leftEyeProbability = null;
         _rightEyeProbability = null;
       });
@@ -194,7 +200,10 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
       await _releaseCamera();
       _previousPoints = null;
       _overlayPoints = const {};
-      _faceBoundsNormalized = null;
+      _faceBounds = null;
+      _overlayImageSize = null;
+      _overlayRotation = null;
+      _overlayLensDirection = null;
       _preferredLensDirection = nextDirection;
       _wantsCamera = true;
       if (_appResumed && mounted && !_disposed) await _startCamera();
@@ -240,7 +249,9 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
     try {
       final camera = _camera;
       if (camera == null) return;
-      final inputImage = _inputImageFromCameraImage(image, camera);
+      final rotation = _inputImageRotation(camera);
+      if (rotation == null) return;
+      final inputImage = _inputImageFromCameraImage(image, camera, rotation);
       if (inputImage == null) return;
 
       final poses = await _poseDetector.processImage(inputImage);
@@ -266,18 +277,21 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
       final leftEye = face?.leftEyeOpenProbability;
       final rightEye = face?.rightEyeOpenProbability;
       final box = face?.boundingBox;
-      final normalizedBox = box == null
-          ? null
-          : Rect.fromLTRB(
-              (box.left / image.width).clamp(0.0, 1.0).toDouble(),
-              (box.top / image.height).clamp(0.0, 1.0).toDouble(),
-              (box.right / image.width).clamp(0.0, 1.0).toDouble(),
-              (box.bottom / image.height).clamp(0.0, 1.0).toDouble());
 
       setState(() {
         _framesAnalysed++;
-        _overlayPoints = Map.unmodifiable(points);
-        _faceBoundsNormalized = normalizedBox;
+        _overlayPoints = Map.unmodifiable({
+          for (final entry in points.entries)
+            entry.key: ui.Offset(
+              entry.value.dx * image.width,
+              entry.value.dy * image.height,
+            ),
+        });
+        _faceBounds = box;
+        _overlayImageSize =
+            ui.Size(image.width.toDouble(), image.height.toDouble());
+        _overlayRotation = rotation;
+        _overlayLensDirection = camera.description.lensDirection;
         _leftEyeProbability = leftEye;
         _rightEyeProbability = rightEye;
         _gesture = analysis.gesture;
@@ -335,14 +349,8 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
     return points;
   }
 
-  InputImage? _inputImageFromCameraImage(
-    CameraImage image,
-    CameraController camera,
-  ) {
-    if (!Platform.isAndroid || image.planes.isEmpty) return null;
-
-    final orientation =
-        _orientationDegrees[camera.value.deviceOrientation];
+  InputImageRotation? _inputImageRotation(CameraController camera) {
+    final orientation = _orientationDegrees[camera.value.deviceOrientation];
     if (orientation == null) return null;
 
     final sensorOrientation = camera.description.sensorOrientation;
@@ -351,23 +359,26 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
             ? (sensorOrientation + orientation) % 360
             : (sensorOrientation - orientation + 360) % 360;
 
-    final InputImageRotation rotation;
     switch (rotationDegrees) {
       case 0:
-        rotation = InputImageRotation.rotation0deg;
-        break;
+        return InputImageRotation.rotation0deg;
       case 90:
-        rotation = InputImageRotation.rotation90deg;
-        break;
+        return InputImageRotation.rotation90deg;
       case 180:
-        rotation = InputImageRotation.rotation180deg;
-        break;
+        return InputImageRotation.rotation180deg;
       case 270:
-        rotation = InputImageRotation.rotation270deg;
-        break;
+        return InputImageRotation.rotation270deg;
       default:
         return null;
     }
+  }
+
+  InputImage? _inputImageFromCameraImage(
+    CameraImage image,
+    CameraController camera,
+    InputImageRotation rotation,
+  ) {
+    if (!Platform.isAndroid || image.planes.isEmpty) return null;
 
     final bytes = _convertYuv420ToNv21(image);
     if (bytes == null) return null;
@@ -563,9 +574,10 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
                 child: CustomPaint(
                   painter: _DetectionOverlayPainter(
                     points: _overlayPoints,
-                    faceBounds: _faceBoundsNormalized,
-                    mirrorPreview: camera.description.lensDirection ==
-                        CameraLensDirection.front,
+                    faceBounds: _faceBounds,
+                    imageSize: _overlayImageSize,
+                    rotation: _overlayRotation,
+                    cameraLensDirection: _overlayLensDirection,
                   ),
                 ),
               ),
@@ -794,11 +806,15 @@ class _DetectionOverlayPainter extends CustomPainter {
   const _DetectionOverlayPainter({
     required this.points,
     required this.faceBounds,
-    required this.mirrorPreview,
+    required this.imageSize,
+    required this.rotation,
+    required this.cameraLensDirection,
   });
   final Map<String, ui.Offset> points;
   final Rect? faceBounds;
-  final bool mirrorPreview;
+  final ui.Size? imageSize;
+  final InputImageRotation? rotation;
+  final CameraLensDirection? cameraLensDirection;
 
   static const List<(String, String)> bones = [
     ('nose', 'leftShoulder'), ('nose', 'rightShoulder'),
@@ -813,11 +829,63 @@ class _DetectionOverlayPainter extends CustomPainter {
     ('rightAnkle', 'rightFoot'),
   ];
 
-  ui.Offset _map(ui.Offset p, Size size) => ui.Offset(
-    (mirrorPreview ? 1 - p.dx : p.dx).clamp(0.0, 1.0).toDouble() *
-        size.width,
-    p.dy.clamp(0.0, 1.0).toDouble() * size.height,
-  );
+  ui.Offset? _map(ui.Offset point, Size canvasSize) {
+    final sourceSize = imageSize;
+    final sourceRotation = rotation;
+    final lens = cameraLensDirection;
+    if (sourceSize == null || sourceRotation == null || lens == null) {
+      return null;
+    }
+
+    final double x;
+    switch (sourceRotation) {
+      case InputImageRotation.rotation90deg:
+        x = point.dx * canvasSize.width / sourceSize.height;
+        break;
+      case InputImageRotation.rotation270deg:
+        x = canvasSize.width -
+            point.dx * canvasSize.width / sourceSize.height;
+        break;
+      case InputImageRotation.rotation0deg:
+      case InputImageRotation.rotation180deg:
+        x = lens == CameraLensDirection.back
+            ? point.dx * canvasSize.width / sourceSize.width
+            : canvasSize.width -
+                point.dx * canvasSize.width / sourceSize.width;
+        break;
+    }
+
+    final double y;
+    switch (sourceRotation) {
+      case InputImageRotation.rotation90deg:
+      case InputImageRotation.rotation270deg:
+        y = point.dy * canvasSize.height / sourceSize.width;
+        break;
+      case InputImageRotation.rotation0deg:
+      case InputImageRotation.rotation180deg:
+        y = point.dy * canvasSize.height / sourceSize.height;
+        break;
+    }
+    return ui.Offset(x, y);
+  }
+
+  Rect? _mapFaceRect(Rect box, Size canvasSize) {
+    final corners = [
+      ui.Offset(box.left, box.top),
+      ui.Offset(box.right, box.top),
+      ui.Offset(box.left, box.bottom),
+      ui.Offset(box.right, box.bottom),
+    ].map((point) => _map(point, canvasSize)).whereType<ui.Offset>().toList();
+    if (corners.length != 4) return null;
+    final xs = corners.map((point) => point.dx);
+    final ys = corners.map((point) => point.dy);
+    return Rect.fromLTRB(
+      xs.reduce((a, b) => a < b ? a : b),
+      ys.reduce((a, b) => a < b ? a : b),
+      xs.reduce((a, b) => a > b ? a : b),
+      ys.reduce((a, b) => a > b ? a : b),
+    );
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -830,21 +898,24 @@ class _DetectionOverlayPainter extends CustomPainter {
     for (final bone in bones) {
       final a = points[bone.$1];
       final b = points[bone.$2];
-      if (a != null && b != null) canvas.drawLine(_map(a, size), _map(b, size), line);
+      final mappedA = a == null ? null : _map(a, size);
+      final mappedB = b == null ? null : _map(b, size);
+      if (mappedA != null && mappedB != null) {
+        canvas.drawLine(mappedA, mappedB, line);
+      }
     }
     for (final point in points.values) {
-      canvas.drawCircle(_map(point, size), 4, joint);
+      final mapped = _map(point, size);
+      if (mapped != null) canvas.drawCircle(mapped, 4, joint);
     }
     final nose = points['nose'];
     if (nose != null) {
-      canvas.drawCircle(_map(nose, size), 9, line);
+      final mappedNose = _map(nose, size);
+      if (mappedNose != null) canvas.drawCircle(mappedNose, 9, line);
     }
     final box = faceBounds;
-    if (box != null) {
-      final left = mirrorPreview ? 1 - box.right : box.left;
-      final right = mirrorPreview ? 1 - box.left : box.right;
-      final rect = Rect.fromLTRB(left * size.width, box.top * size.height,
-          right * size.width, box.bottom * size.height);
+    final rect = box == null ? null : _mapFaceRect(box, size);
+    if (rect != null) {
       canvas.drawRRect(
         RRect.fromRectAndRadius(rect, const Radius.circular(8)),
         Paint()
@@ -872,5 +943,7 @@ class _DetectionOverlayPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _DetectionOverlayPainter oldDelegate) =>
       oldDelegate.points != points || oldDelegate.faceBounds != faceBounds ||
-      oldDelegate.mirrorPreview != mirrorPreview;
+      oldDelegate.imageSize != imageSize ||
+      oldDelegate.rotation != rotation ||
+      oldDelegate.cameraLensDirection != cameraLensDirection;
 }
