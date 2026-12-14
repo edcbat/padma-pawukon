@@ -6,8 +6,8 @@ Offline-first Pawukon and weton app with Javanese heritage styling.
 - Dedicated screen for accelerometer, gyroscope and magnetometer telemetry.
 - Sensor sessions are user-started and user-stopped; samples are timestamped and exported as CSV.
 - Manual MARK button adds a timestamp to the session log.
-- Optional microphone recording starts only after an explicit user action and Android permission.
-- EVP recordings use WAV mono, 44.1 kHz. Automatic gain, echo cancellation and noise suppression are requested off.
+- Optional microphone recording starts only after an explicit user action and Android permission. A native Android AudioRecord bridge writes PCM WAV files; it does not use the FM tuner.
+- EVP recordings use WAV PCM 16-bit, mono 44.1 kHz through Android AudioRecord. PADMA does not add synthetic noise; device-level microphone processing may still apply.
 - Audio and CSV stay in app-private storage until the user shares them through Android's share sheet.
 - PADMA can attempt to open Samsung's stock FM Radio app. Direct frequency tuning, rapid FM sweep, and FM audio capture are not implemented.
 - S Pen Air Actions are not integrated yet.

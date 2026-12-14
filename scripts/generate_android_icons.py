@@ -83,10 +83,20 @@ else:
 main_activity.write_text(
     f"""package {package_name}
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
+import android.os.Process
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
+import java.io.RandomAccessFile
 
 class MainActivity : FlutterActivity() {{
     private val channelName = "id.padmaproject.padma_pawukon/evp"
@@ -94,6 +104,15 @@ class MainActivity : FlutterActivity() {{
         "com.sec.android.app.fm",
         "com.sec.android.app.fmradio"
     )
+    private val audioLock = Object()
+    private val microphoneRequestCode = 7314
+
+    @Volatile private var microphoneRecording = false
+    private var audioRecord: AudioRecord? = null
+    private var recordingThread: Thread? = null
+    private var outputPath: String? = null
+    private var pendingMicrophoneResult: MethodChannel.Result? = null
+    private var pendingMicrophonePath: String? = null
 
     private fun radioIntent(): Intent? {{
         for (radioPackage in radioPackages) {{
@@ -122,9 +141,218 @@ class MainActivity : FlutterActivity() {{
                             }}
                         }}
                     }}
+                    "startMicrophoneRecording" -> {{
+                        val path = call.argument<String>("path")
+                        if (path.isNullOrBlank()) {{
+                            result.error("INVALID_PATH", "A destination path is required.", null)
+                        }} else if (pendingMicrophoneResult != null) {{
+                            result.error("PERMISSION_PENDING", "A microphone permission request is already pending.", null)
+                        }} else if (ContextCompat.checkSelfPermission(
+                                this, Manifest.permission.RECORD_AUDIO
+                            ) == PackageManager.PERMISSION_GRANTED) {{
+                            try {{
+                                result.success(startWavRecording(path))
+                            }} catch (error: Exception) {{
+                                result.error("RECORDING_START_FAILED", error.message, null)
+                            }}
+                        }} else {{
+                            pendingMicrophoneResult = result
+                            pendingMicrophonePath = path
+                            ActivityCompat.requestPermissions(
+                                this,
+                                arrayOf(Manifest.permission.RECORD_AUDIO),
+                                microphoneRequestCode
+                            )
+                        }}
+                    }}
+                    "stopMicrophoneRecording" -> {{
+                        try {{
+                            result.success(stopWavRecording())
+                        }} catch (error: Exception) {{
+                            result.error("RECORDING_STOP_FAILED", error.message, null)
+                        }}
+                    }}
                     else -> result.notImplemented()
                 }}
             }}
+    }}
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {{
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != microphoneRequestCode) return
+
+        val pendingResult = pendingMicrophoneResult
+        val path = pendingMicrophonePath
+        pendingMicrophoneResult = null
+        pendingMicrophonePath = null
+
+        if (pendingResult != null && path != null) {{
+            val granted = grantResults.isNotEmpty() &&
+                grantResults[0] == PackageManager.PERMISSION_GRANTED
+            if (!granted) {{
+                pendingResult.success(null)
+            }} else {{
+                try {{
+                    pendingResult.success(startWavRecording(path))
+                }} catch (error: Exception) {{
+                    pendingResult.error("RECORDING_START_FAILED", error.message, null)
+                }}
+            }}
+        }}
+    }}
+
+    private fun startWavRecording(path: String): String {{
+        synchronized(audioLock) {{
+            if (microphoneRecording) {{
+                throw IllegalStateException("Microphone recording is already active.")
+            }}
+
+            val sampleRate = 44100
+            val minimumBuffer = AudioRecord.getMinBufferSize(
+                sampleRate,
+                AudioFormat.CHANNEL_IN_MONO,
+                AudioFormat.ENCODING_PCM_16BIT
+            )
+            if (minimumBuffer <= 0) {{
+                throw IllegalStateException("The device does not support 44.1 kHz PCM microphone input.")
+            }}
+            val bufferSize = maxOf(minimumBuffer * 2, 8192)
+            val recorder = AudioRecord(
+                MediaRecorder.AudioSource.MIC,
+                sampleRate,
+                AudioFormat.CHANNEL_IN_MONO,
+                AudioFormat.ENCODING_PCM_16BIT,
+                bufferSize
+            )
+            if (recorder.state != AudioRecord.STATE_INITIALIZED) {{
+                recorder.release()
+                throw IllegalStateException("Android could not initialize the microphone.")
+            }}
+
+            val output = RandomAccessFile(File(path), "rw")
+            output.setLength(0)
+            writeWavHeader(output, 0L, sampleRate)
+            try {{
+                recorder.startRecording()
+                if (recorder.recordingState != AudioRecord.RECORDSTATE_RECORDING) {{
+                    throw IllegalStateException("Android microphone did not enter recording state.")
+                }}
+            }} catch (error: Exception) {{
+                try {{ recorder.release() }} catch (_: Exception) {{}}
+                try {{ output.close() }} catch (_: Exception) {{}}
+                throw error
+            }}
+
+            outputPath = path
+            audioRecord = recorder
+            microphoneRecording = true
+            recordingThread = Thread({{
+                Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
+                val buffer = ByteArray(bufferSize)
+                var audioLength = 0L
+                try {{
+                    while (microphoneRecording) {{
+                        val read = recorder.read(buffer, 0, buffer.size)
+                        if (read > 0) {{
+                            output.write(buffer, 0, read)
+                            audioLength += read
+                        }} else if (read == AudioRecord.ERROR_BAD_VALUE ||
+                            read == AudioRecord.ERROR_INVALID_OPERATION ||
+                            read == AudioRecord.ERROR_DEAD_OBJECT
+                        ) {{
+                            break
+                        }}
+                    }}
+                }} catch (error: Exception) {{
+                    android.util.Log.e("PADMA_EVP", "Microphone capture stopped.", error)
+                }} finally {{
+                    try {{
+                        if (recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) {{
+                            recorder.stop()
+                        }}
+                    }} catch (_: Exception) {{}}
+                    try {{ recorder.release() }} catch (_: Exception) {{}}
+                    try {{
+                        output.seek(0)
+                        writeWavHeader(output, audioLength, sampleRate)
+                        output.close()
+                    }} catch (error: Exception) {{
+                        android.util.Log.e("PADMA_EVP", "Could not finalize WAV header.", error)
+                    }}
+                    synchronized(audioLock) {{
+                        if (audioRecord === recorder) audioRecord = null
+                        recordingThread = null
+                        microphoneRecording = false
+                    }}
+                }}
+            }}, "PADMA-EVP-Microphone")
+            recordingThread?.start()
+            return path
+        }}
+    }}
+
+    private fun stopWavRecording(): String? {{
+        val path: String?
+        val recorder: AudioRecord?
+        val thread: Thread?
+        synchronized(audioLock) {{
+            path = outputPath
+            if (!microphoneRecording) return path
+            microphoneRecording = false
+            recorder = audioRecord
+            thread = recordingThread
+        }}
+        try {{
+            if (recorder?.recordingState == AudioRecord.RECORDSTATE_RECORDING) {{
+                recorder.stop()
+            }}
+        }} catch (_: Exception) {{}}
+        thread?.join(5000)
+        return path
+    }}
+
+    private fun writeWavHeader(
+        output: RandomAccessFile,
+        audioLength: Long,
+        sampleRate: Int
+    ) {{
+        val channels = 1
+        val bitsPerSample = 16
+        val byteRate = sampleRate * channels * bitsPerSample / 8
+        output.writeBytes("RIFF")
+        writeIntLittleEndian(output, (36L + audioLength).toInt())
+        output.writeBytes("WAVE")
+        output.writeBytes("fmt ")
+        writeIntLittleEndian(output, 16)
+        writeShortLittleEndian(output, 1)
+        writeShortLittleEndian(output, channels)
+        writeIntLittleEndian(output, sampleRate)
+        writeIntLittleEndian(output, byteRate)
+        writeShortLittleEndian(output, channels * bitsPerSample / 8)
+        writeShortLittleEndian(output, bitsPerSample)
+        output.writeBytes("data")
+        writeIntLittleEndian(output, audioLength.toInt())
+    }}
+
+    private fun writeIntLittleEndian(output: RandomAccessFile, value: Int) {{
+        output.write(value and 0xff)
+        output.write((value shr 8) and 0xff)
+        output.write((value shr 16) and 0xff)
+        output.write((value shr 24) and 0xff)
+    }}
+
+    private fun writeShortLittleEndian(output: RandomAccessFile, value: Int) {{
+        output.write(value and 0xff)
+        output.write((value shr 8) and 0xff)
+    }}
+
+    override fun onDestroy() {{
+        try {{ stopWavRecording() }} catch (_: Exception) {{}}
+        super.onDestroy()
     }}
 }}
 """,

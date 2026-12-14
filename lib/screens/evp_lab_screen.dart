@@ -605,7 +605,7 @@ class _EvpLabScreenState extends State<EvpLabScreen>
                       letterSpacing: 1)),
               const SizedBox(height: 8),
               const Text(
-                'Mikrofon hanya aktif setelah Anda menekan tombol dan memberi izin Android. Rekaman WAV mono 44,1 kHz; auto gain, echo cancellation, dan noise suppression diminta nonaktif.',
+                'Mikrofon hanya aktif setelah Anda menekan tombol dan memberi izin Android. PADMA menyimpan audio sebagai WAV PCM 16-bit, mono 44,1 kHz tanpa menambahkan white noise buatan. Pemrosesan internal mikrofon oleh sistem Android/perangkat tetap dapat berlaku.',
                 style: TextStyle(
                     fontSize: 11, height: 1.45, color: Color(0xFF68543F)),
               ),
