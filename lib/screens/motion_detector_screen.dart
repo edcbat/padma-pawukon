@@ -485,8 +485,8 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
       appBar: AppBar(title: const Text('Motion & Expression')),
       body: Stack(
         children: [
-          Positioned.fill(
-            child: BatikKawungPattern(color: const Color(0x117A2635)),
+          const Positioned.fill(
+            child: BatikKawungPattern(color: Color(0x117A2635)),
           ),
           ListView(
             padding: const EdgeInsets.all(16),
@@ -553,7 +553,7 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(_preferredLensDirection == CameraLensDirection.front ? 'KAMERA DEPAN' : 'KAMERA BELAKANG',
-            style: TextStyle(color: Color(0xFF742737), fontWeight: FontWeight.w900, letterSpacing: 1.1)),
+            style: const TextStyle(color: Color(0xFF742737), fontWeight: FontWeight.w900, letterSpacing: 1.1)),
           const SizedBox(height: 10),
           if (camera != null && camera.value.isInitialized && _running)
             ClipRRect(
