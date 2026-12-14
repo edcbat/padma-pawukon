@@ -25,7 +25,7 @@ class HomeScreen extends StatelessWidget {
       ]),
     ])),
     body: Stack(children: [
-      Positioned.fill(child: BatikKawungPattern(color: const Color(0x187B2632))),
+      const Positioned.fill(child: BatikKawungPattern(color: Color(0x187B2632))),
       SafeArea(child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(16, 18, 16, 28),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -67,7 +67,7 @@ class HomeScreen extends StatelessWidget {
         begin: Alignment.topLeft, end: Alignment.bottomRight,
         colors: [Color(0xFF762434), Color(0xFF310F1A)])),
       child: Stack(children: [
-        Positioned.fill(child: BatikKawungPattern(color: const Color(0x45EACB83))),
+        const Positioned.fill(child: BatikKawungPattern(color: Color(0x45EACB83))),
         Positioned(right: -12, top: 10, bottom: 10,
           child: Opacity(opacity: .96, child: SvgPicture.asset('assets/branding/gunungan.svg', width: 178, height: 178))),
         Padding(padding: const EdgeInsets.fromLTRB(20, 22, 150, 18),
