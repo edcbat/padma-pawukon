@@ -566,7 +566,7 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
             Padding(
               padding: const EdgeInsets.only(left: 2, top: 3, bottom: 8),
               child: Text(
-                'Indikator model: \${(_smileProbability! * 100).round()}%',
+                'Indikator model: ${(_smileProbability! * 100).round()}%',
                 style: const TextStyle(fontSize: 10, color: Color(0xFF806F5C)),
               ),
             ),
