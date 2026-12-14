@@ -159,6 +159,7 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
       }
     } finally {
       _starting = false;
+      if (mounted && !_disposed) setState(() {});
     }
   }
 
@@ -839,6 +840,10 @@ class _DetectionOverlayPainter extends CustomPainter {
     }
     for (final point in points.values) {
       canvas.drawCircle(_map(point, size), 4, joint);
+    }
+    final nose = points['nose'];
+    if (nose != null) {
+      canvas.drawCircle(_map(nose, size), 9, line);
     }
     final box = faceBounds;
     if (box != null) {
