@@ -57,7 +57,12 @@ class _EvpLabScreenState extends State<EvpLabScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed && _sessionActive) {
+    // A system permission sheet can briefly make an Activity inactive. Do not
+    // terminate the session until Android actually backgrounds the app.
+    final isBackgrounded = state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached;
+    if (isBackgrounded && _sessionActive) {
       unawaited(_stopSession());
     }
   }
@@ -121,6 +126,8 @@ class _EvpLabScreenState extends State<EvpLabScreen>
     _magnetometer = null;
     _sessionStartedAt = DateTime.now();
     _elapsed = Duration.zero;
+    _audioPath = null;
+    _csvPath = null;
     _error = null;
     _log.addMarker('SESSION_START', timestamp: _sessionStartedAt);
 
