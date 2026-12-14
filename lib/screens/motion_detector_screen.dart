@@ -819,8 +819,9 @@ class _DetectionOverlayPainter extends CustomPainter {
   ];
 
   ui.Offset _map(ui.Offset p, Size size) => ui.Offset(
-    (mirrorPreview ? 1 - p.dx : p.dx).clamp(0.0, 1.0) * size.width,
-    p.dy.clamp(0.0, 1.0) * size.height,
+    (mirrorPreview ? 1 - p.dx : p.dx).clamp(0.0, 1.0).toDouble() *
+        size.width,
+    p.dy.clamp(0.0, 1.0).toDouble() * size.height,
   );
 
   @override
@@ -852,8 +853,12 @@ class _DetectionOverlayPainter extends CustomPainter {
           ..strokeWidth = 2.5
           ..style = PaintingStyle.stroke,
       );
-      final tag = Rect.fromLTWH(rect.left,
-          (rect.top - 22).clamp(0.0, size.height - 20), 52, 20);
+      final tag = Rect.fromLTWH(
+          rect.left,
+          (rect.top - 22).clamp(0.0, size.height - 20).toDouble(),
+          52,
+          20,
+        );
       canvas.drawRRect(RRect.fromRectAndRadius(tag, const Radius.circular(4)),
           Paint()..color = const Color(0xCC153B2B));
       final label = TextPainter(
