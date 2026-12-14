@@ -30,8 +30,7 @@ class ReferenceScreen extends StatelessWidget {
         'watak universal. Saat ini terdapat ${wukuProfiles.length} entri contoh yang dipetakan ke daftar 30 wuku BMKG. '
         'Enam wuku belum memiliki contoh yang dipetakan dalam bagian yang ditranskripsi: Tolu, Warigalit, Pahang, Tambir, Bala, dan Wayang.'),
       _section('CATATAN VARIASI / ENTRY YANG TIDAK DIPAKSAKAN',
-        excludedSourceEntryNote + '\n'
-        'Sumber 1988 sendiri menyatakan pada kata pengantar bahwa pengungkapan isi dan latar belakang naskah belum memadai dan masih memerlukan perbaikan. '
+        '$excludedSourceEntryNote\nSumber 1988 sendiri menyatakan pada kata pengantar bahwa pengungkapan isi dan latar belakang naskah belum memadai dan masih memerlukan perbaikan. '
         'Karena itu data yang belum jelas tidak dilengkapi melalui tebakan.'),
       _section('PAPAN SANGATAN / WAS',
         'Papan Sangatan adalah sistem 30 kolom wuku × 7 baris hari yang dapat memuat penanda hari baik, was, dan was gotong. '
