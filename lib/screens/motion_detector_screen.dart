@@ -39,6 +39,7 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
   CameraLensDirection _preferredLensDirection = CameraLensDirection.front;
   bool _canSwitchCamera = false;
   bool _switchingCamera = false;
+  bool _resumeAfterInitialization = false;
   bool _whiteNoisePlaying = false;
   double _whiteNoiseVolume = 0.08;
   Rect? _faceBounds;
@@ -82,16 +83,20 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
       _pendingCameraRelease = _releaseCamera();
       unawaited(_stopWhiteNoise());
     } else if (_appResumed && _wantsCamera && !_running) {
-      final pending = _pendingCameraRelease;
-      if (pending == null) {
-        unawaited(_startCamera());
+      if (_starting) {
+        _resumeAfterInitialization = true;
       } else {
-        unawaited(pending.whenComplete(() {
-          _pendingCameraRelease = null;
-          if (_appResumed && _wantsCamera && mounted && !_disposed) {
-            _startCamera();
-          }
-        }));
+        final pending = _pendingCameraRelease;
+        if (pending == null) {
+          unawaited(_startCamera());
+        } else {
+          unawaited(pending.whenComplete(() {
+            _pendingCameraRelease = null;
+            if (_appResumed && _wantsCamera && mounted && !_disposed) {
+              _startCamera();
+            }
+          }));
+        }
       }
     }
   }
@@ -162,7 +167,17 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
       }
     } finally {
       _starting = false;
+      final shouldResume = _resumeAfterInitialization;
+      _resumeAfterInitialization = false;
       if (mounted && !_disposed) setState(() {});
+      if (shouldResume &&
+          _appResumed &&
+          _wantsCamera &&
+          !_running &&
+          _error == null &&
+          !_disposed) {
+        unawaited(_startCamera());
+      }
     }
   }
 
