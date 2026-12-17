@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -187,7 +188,7 @@ class _EvpLabScreenState extends State<EvpLabScreen>
       }
       // Count this station selection with Radio Browser in the background;
       // playback uses the already-resolved HTTPS URL to avoid delaying scans.
-      unawaited(_radioBrowser.resolveAndCount(station).catchError((_) => station.streamUrl));
+      unawaited(_radioBrowser.resolveAndCount(station).then<void>((_) {}).catchError((_) {}));
       await _spiritPlayer.stop();
       await _spiritPlayer.play(
         UrlSource(station.streamUrl),
@@ -1002,7 +1003,7 @@ class _EvpLabScreenState extends State<EvpLabScreen>
               ),
               SizedBox(height: 7),
               Text(
-                'Perekaman menggunakan mikrofon, bukan tuner FM. PADMA belum melakukan scan/tune FM 50–350 ms atau mengambil audio internal Radio Samsung. S Pen Air Actions belum terhubung; gunakan MARK pada layar.',
+                'Perekaman WAV menggunakan mikrofon perangkat dan merekam suara yang terdengar di ruangan; ini bukan capture digital langsung dari stream radio. Spirit Box memakai live internet radio, bukan tuner FM fisik. S Pen Air Actions belum terhubung; gunakan MARK pada layar.',
                 style: TextStyle(
                     fontSize: 11, height: 1.45, color: Color(0xFF68543F)),
               ),
