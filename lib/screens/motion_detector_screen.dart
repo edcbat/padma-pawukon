@@ -855,7 +855,7 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
                       ClipRRect(
                         borderRadius: BorderRadius.circular(8),
                         child: LinearProgressIndicator(
-                          value: score.probability.clamp(0.0, 1.0),
+                          value: score.probability.clamp(0.0, 1.0).toDouble(),
                           minHeight: 6,
                           color: const Color(0xFF762434),
                           backgroundColor: const Color(0xFFE2D2B7),
