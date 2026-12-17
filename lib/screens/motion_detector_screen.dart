@@ -12,6 +12,7 @@ import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
 import 'package:google_mlkit_pose_detection/google_mlkit_pose_detection.dart';
 
 import '../services/motion_classifier.dart';
+import '../services/expression_classifier.dart';
 import '../services/white_noise_generator.dart';
 import '../widgets/batik_pattern.dart';
 
@@ -30,6 +31,7 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
   final FaceDetector _faceDetector = FaceDetector(
     options: FaceDetectorOptions(enableClassification: true),
   );
+  final ExpressionClassifier _expressionClassifier = ExpressionClassifier();
 
   CameraController? _camera;
   final AudioPlayer _whiteNoisePlayer = AudioPlayer();
@@ -56,6 +58,10 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
   bool _disposed = false;
 
   String? _error;
+  bool _loadingExpressionModel = false;
+  String _expressionModelStatus = 'Model ekspresi akan dimuat saat kamera dimulai';
+  ExpressionPrediction? _expressionPrediction;
+  DateTime? _lastExpressionInference;
   String _gesture = 'Belum dianalisis';
   String _movement = 'Belum dianalisis';
   String _smileCue = 'Belum dianalisis';
@@ -101,6 +107,36 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
     }
   }
 
+  Future<void> _ensureExpressionModel() async {
+    if (_expressionClassifier.isReady || _loadingExpressionModel) return;
+    _loadingExpressionModel = true;
+    if (mounted) {
+      setState(() {
+        _expressionModelStatus = 'Memuat model ekspresi 7 kategori…';
+      });
+    }
+    try {
+      await _expressionClassifier.load();
+      if (mounted && !_disposed) {
+        setState(() {
+          _expressionModelStatus =
+              'Model siap • 7 pola ekspresi • pemrosesan offline';
+          _error = null;
+        });
+      }
+    } catch (e) {
+      if (mounted && !_disposed) {
+        setState(() {
+          _expressionModelStatus = 'Model ekspresi tidak tersedia';
+          _error = 'Model ekspresi gagal dimuat: $e';
+        });
+      }
+      // Keep camera, face box, pose and motion analysis available.
+    } finally {
+      _loadingExpressionModel = false;
+    }
+  }
+
   Future<void> _startCamera() async {
     if (_starting || _running || !_appResumed || !_wantsCamera) return;
     _starting = true;
@@ -141,6 +177,7 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
         imageFormatGroup: ImageFormatGroup.yuv420,
       );
       await candidate.initialize();
+      await _ensureExpressionModel();
 
       if (!mounted || !_wantsCamera || !_appResumed || _disposed) {
         await candidate.dispose();
@@ -189,6 +226,9 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
         _gesture = 'Deteksi dihentikan';
         _movement = 'Tidak ada pemindaian kamera';
         _smileCue = 'Tidak dianalisis';
+        _expressionPrediction = null;
+        _expressionClassifier.resetSmoothing();
+        _lastExpressionInference = null;
         _movementIntensity = 0;
         _previousPoints = null;
         _overlayPoints = const {};
@@ -216,6 +256,9 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
       _previousPoints = null;
       _overlayPoints = const {};
       _faceBounds = null;
+      _expressionPrediction = null;
+      _expressionClassifier.resetSmoothing();
+      _lastExpressionInference = null;
       _overlayImageSize = null;
       _overlayRotation = null;
       _overlayLensDirection = null;
@@ -292,7 +335,31 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
       final leftEye = face?.leftEyeOpenProbability;
       final rightEye = face?.rightEyeOpenProbability;
       final box = face?.boundingBox;
+      ExpressionPrediction? expression = _expressionPrediction;
+      if (face == null) {
+        _expressionClassifier.resetSmoothing();
+        _lastExpressionInference = null;
+        expression = null;
+      } else if (_expressionClassifier.isReady) {
+        final now = DateTime.now();
+        final last = _lastExpressionInference;
+        if (last == null ||
+            now.difference(last) >= const Duration(milliseconds: 550)) {
+          _lastExpressionInference = now;
+          try {
+            expression = await _expressionClassifier.predict(
+              image: image,
+              faceBounds: face.boundingBox,
+            );
+          } catch (e) {
+            if (mounted && !_disposed) {
+              _error = 'Analisis ekspresi gagal: $e';
+            }
+          }
+        }
+      }
 
+      if (!mounted || !_running || _disposed) return;
       setState(() {
         _framesAnalysed++;
         _overlayPoints = Map.unmodifiable({
@@ -309,6 +376,7 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
         _overlayLensDirection = camera.description.lensDirection;
         _leftEyeProbability = leftEye;
         _rightEyeProbability = rightEye;
+        _expressionPrediction = expression;
         _gesture = analysis.gesture;
         _movement = analysis.movement;
         _movementIntensity = analysis.intensity;
@@ -323,7 +391,7 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
 
   String _smileLabel(double? probability) => probability == null
       ? 'Belum tersedia'
-      : '${(probability * 100).round()}% kemungkinan pola senyum menurut model';
+      : '${(probability * 100).round()}% sinyal senyum dari ML Kit (indikator terpisah)';
 
   String _eyeLabel(double? probability) => probability == null
       ? 'Belum tersedia'
@@ -496,6 +564,7 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
     await _releaseCamera();
     await _stopWhiteNoise();
     await _whiteNoisePlayer.dispose();
+    await _expressionClassifier.close();
     try {
       await _poseDetector.close();
     } catch (_) {}
@@ -695,31 +764,129 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
     ),
   );
 
-  Widget _expressionCard() => Card(
-    color: const Color(0xFFFFFCF5),
-    child: Padding(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text('INDIKATOR VISUAL WAJAH',
-            style: TextStyle(color: Color(0xFF742737),
-                fontWeight: FontWeight.w900, letterSpacing: 1.1)),
-          const SizedBox(height: 10),
-          _signalRow('Pola senyum', _smileCue),
-          const Divider(height: 18),
-          _signalRow('Mata kiri', _eyeLabel(_leftEyeProbability)),
-          const SizedBox(height: 6),
-          _signalRow('Mata kanan', _eyeLabel(_rightEyeProbability)),
-          const SizedBox(height: 10),
-          const Text(
-            'Angka adalah probabilitas keluaran model untuk pola visual senyum dan keterbukaan mata. Ini bukan pengukur suasana hati, niat, kejujuran, rasa takut, kesedihan, atau perasaan seseorang. Nilai dapat keliru karena sudut wajah, cahaya, kacamata, dan kualitas kamera.',
-            style: TextStyle(fontSize: 11, height: 1.45, color: Color(0xFF68543F)),
-          ),
-        ],
+  Widget _expressionCard() {
+    final prediction = _expressionPrediction;
+    return Card(
+      color: const Color(0xFFFFFCF5),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('ANALISIS EKSPRESI WAJAH',
+              style: TextStyle(color: Color(0xFF742737),
+                  fontWeight: FontWeight.w900, letterSpacing: 1.0)),
+            const SizedBox(height: 8),
+            Text(_expressionModelStatus,
+              style: const TextStyle(fontSize: 11, color: Color(0xFF806F5C))),
+            const SizedBox(height: 12),
+            if (prediction == null)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF2E7D2),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  _running
+                      ? (_expressionClassifier.isReady
+                          ? 'Wajah belum terdeteksi. Posisikan wajah di dalam bingkai kamera.'
+                          : 'Kamera tetap berjalan. Klasifikasi ekspresi aktif setelah model berhasil dimuat.')
+                      : 'Jalankan kamera untuk menganalisis ekspresi wajah.',
+                  style: const TextStyle(fontSize: 12, height: 1.4),
+                ),
+              )
+            else ...[
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Text(prediction.top.emoji,
+                    style: const TextStyle(fontSize: 38)),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(prediction.top.displayName,
+                          style: const TextStyle(fontSize: 19,
+                              fontWeight: FontWeight.w900,
+                              color: Color(0xFF4A2025))),
+                        Text(
+                          'Probabilitas model: ${(prediction.top.probability * 100).round()}%',
+                          style: const TextStyle(fontSize: 12,
+                              color: Color(0xFF806F5C)),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              if (prediction.isLowConfidence) ...[
+                const SizedBox(height: 8),
+                const Text(
+                  'Hasil belum meyakinkan. Perbaiki pencahayaan, arahkan wajah ke kamera, dan kurangi gerakan.',
+                  style: TextStyle(fontSize: 11, color: Color(0xFF8A5A16),
+                      height: 1.4),
+                ),
+              ],
+              const SizedBox(height: 14),
+              for (final score in prediction.scores)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 9),
+                  child: Column(
+                    children: [
+                      Row(
+                        children: [
+                          SizedBox(width: 25,
+                            child: Text(score.emoji,
+                              style: const TextStyle(fontSize: 16))),
+                          Expanded(
+                            child: Text(score.displayName,
+                              style: const TextStyle(fontSize: 11,
+                                  fontWeight: FontWeight.w700)),
+                          ),
+                          Text('${(score.probability * 100).round()}%',
+                            style: const TextStyle(fontSize: 11,
+                                fontWeight: FontWeight.w800)),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: LinearProgressIndicator(
+                          value: score.probability.clamp(0.0, 1.0),
+                          minHeight: 6,
+                          color: const Color(0xFF762434),
+                          backgroundColor: const Color(0xFFE2D2B7),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+            const Divider(height: 20),
+            const Text('INDIKATOR TAMBAHAN ML KIT',
+              style: TextStyle(color: Color(0xFF742737),
+                  fontSize: 10, fontWeight: FontWeight.w900,
+                  letterSpacing: 0.8)),
+            const SizedBox(height: 8),
+            _signalRow('Sinyal senyum', _smileCue),
+            const SizedBox(height: 6),
+            _signalRow('Mata kiri', _eyeLabel(_leftEyeProbability)),
+            const SizedBox(height: 6),
+            _signalRow('Mata kanan', _eyeLabel(_rightEyeProbability)),
+            const SizedBox(height: 10),
+            const Text(
+              'Model mengklasifikasikan pola ekspresi visual, bukan memastikan perasaan, niat, atau kondisi psikologis seseorang. Angka adalah probabilitas keluaran model dan belum dikalibrasi khusus untuk perangkat ini. Cahaya, sudut wajah, kacamata, oklusi, dan kualitas kamera dapat memengaruhi hasil.',
+              style: TextStyle(fontSize: 10, height: 1.45,
+                  color: Color(0xFF68543F)),
+            ),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 
   Widget _signalRow(String label, String value) => Row(
     crossAxisAlignment: CrossAxisAlignment.start,
