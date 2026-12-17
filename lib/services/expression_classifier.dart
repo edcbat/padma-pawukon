@@ -217,10 +217,10 @@ class ExpressionClassifier {
         );
         break;
     }
-    final left = mapped.left.clamp(0.0, imageWidth.toDouble());
-    final top = mapped.top.clamp(0.0, imageHeight.toDouble());
-    final right = mapped.right.clamp(0.0, imageWidth.toDouble());
-    final bottom = mapped.bottom.clamp(0.0, imageHeight.toDouble());
+    final left = mapped.left.clamp(0.0, imageWidth.toDouble()).toDouble();
+    final top = mapped.top.clamp(0.0, imageHeight.toDouble()).toDouble();
+    final right = mapped.right.clamp(0.0, imageWidth.toDouble()).toDouble();
+    final bottom = mapped.bottom.clamp(0.0, imageHeight.toDouble()).toDouble();
     if (right <= left || bottom <= top) {
       throw StateError('Area wajah berada di luar frame kamera.');
     }
