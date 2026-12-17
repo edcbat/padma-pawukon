@@ -61,7 +61,9 @@ class _SpatialMatrixScreenState extends State<SpatialMatrixScreen> {
       _recorder.recordRgb = true;
       _recorder.recordDepth = true;
       _recorder.recordPointCloud = true;
-      _recorder.recordMesh = true;
+      // The current Android ARCore plugin records depth and point cloud, but
+      // does not implement reconstructed mesh output on Android.
+      _recorder.recordMesh = false;
       _recorder.recordImu = true;
       _recorder.enableInertialDerived = true;
       _recorder.enableVoiceCommands = false;
@@ -240,7 +242,6 @@ class _SpatialMatrixScreenState extends State<SpatialMatrixScreen> {
               _DataChip(label: 'RGB', detail: '15 Hz'),
               _DataChip(label: 'DEPTH', detail: '15 Hz'),
               _DataChip(label: 'POINT CLOUD', detail: '15 Hz'),
-              _DataChip(label: 'MESH', detail: '15 Hz'),
               _DataChip(label: 'IMU', detail: '50 Hz'),
             ],
           ),
@@ -322,7 +323,7 @@ class _SpatialMatrixScreenState extends State<SpatialMatrixScreen> {
           ],
           const SizedBox(height: 10),
           const Text(
-            'Petunjuk: gerakkan ponsel perlahan ke kiri/kanan dan mendekat/menjauh. ARCore menghitung kedalaman dari beberapa sudut kamera; data terbaik biasanya diperoleh pada jarak sekitar 0,5–5 meter dan pada permukaan yang memiliki tekstur. Layar preview ini bukan sensor LiDAR fisik dan tidak menggambar mesh sintetis. File hasil rekaman menyimpan kanal depth, point cloud, mesh dan IMU untuk analisis lanjutan.',
+            'Petunjuk: gerakkan ponsel perlahan ke kiri/kanan dan mendekat/menjauh. ARCore menghitung kedalaman dari beberapa sudut kamera; data terbaik biasanya diperoleh pada jarak sekitar 0,5–5 meter dan pada permukaan yang memiliki tekstur. Layar preview ini menampilkan kamera asli, bukan overlay titik/mesh. Android plugin merekam depth, point cloud dan IMU; rekonstruksi mesh tidak didukung pada build Android ini. Data direkam untuk analisis lanjutan.',
             style: TextStyle(color: Colors.white60, fontSize: 10, height: 1.45),
           ),
         ],
