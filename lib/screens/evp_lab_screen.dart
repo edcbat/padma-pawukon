@@ -4,11 +4,14 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:audioplayers/audioplayers.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../services/evp_session_log.dart';
+import '../services/radio_browser_service.dart';
+import '../services/white_noise_generator.dart';
 
 const MethodChannel evpChannel =
     MethodChannel('id.padmaproject.padma_pawukon/evp');
@@ -42,15 +45,30 @@ class _EvpLabScreenState extends State<EvpLabScreen>
   bool _sessionActive = false;
   bool _recording = false;
   bool _recordingBusy = false;
-  bool _radioInstalled = false;
-  bool _radioChecking = true;
+  final RadioBrowserService _radioBrowser = RadioBrowserService();
+  final AudioPlayer _spiritPlayer = AudioPlayer();
+  final AudioPlayer _spiritNoisePlayer = AudioPlayer();
+  late final Uint8List _spiritNoiseBytes =
+      WhiteNoiseGenerator.createWav(durationSeconds: 3);
+  final List<RadioStation> _spiritStations = <RadioStation>[];
+  final List<String> _spiritHistory = <String>[];
+  Timer? _spiritScanTimer;
+  int _spiritStationIndex = -1;
+  double _spiritIntervalSeconds = 4.0;
+  double _spiritVolume = 0.75;
+  double _spiritNoiseVolume = 0.04;
+  RadioStation? _currentSpiritStation;
+  String _spiritStatus = 'Belum memuat stasiun internet radio';
+  bool _spiritLoading = false;
+  bool _spiritScanning = false;
+  bool _spiritNoiseEnabled = false;
+  bool _spiritSwitching = false;
   bool _disposed = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _checkRadio();
   }
 
   @override
@@ -60,8 +78,9 @@ class _EvpLabScreenState extends State<EvpLabScreen>
     final isBackgrounded = state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden ||
         state == AppLifecycleState.detached;
-    if (isBackgrounded && _sessionActive) {
-      unawaited(_stopSession());
+    if (isBackgrounded) {
+      unawaited(_stopSpiritBox());
+      if (_sessionActive) unawaited(_stopSession());
     }
   }
 
@@ -70,7 +89,10 @@ class _EvpLabScreenState extends State<EvpLabScreen>
     _disposed = true;
     WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
+    _spiritScanTimer?.cancel();
     unawaited(_cleanup());
+    unawaited(_spiritPlayer.dispose());
+    unawaited(_spiritNoisePlayer.dispose());
     super.dispose();
   }
 
@@ -83,36 +105,149 @@ class _EvpLabScreenState extends State<EvpLabScreen>
     } catch (_) {}
   }
 
-  Future<void> _checkRadio() async {
-    if (!Platform.isAndroid) {
-      if (mounted) setState(() => _radioChecking = false);
-      return;
-    }
+
+  Future<void> _loadSpiritStations() async {
+    if (_spiritLoading) return;
+    setState(() {
+      _spiritLoading = true;
+      _spiritStatus = 'Mengambil daftar live internet radio…';
+    });
     try {
-      final result =
-          await evpChannel.invokeMethod<bool>('isSamsungRadioInstalled') ??
-              false;
+      final loaded = await _radioBrowser.searchStations(limit: 80);
+      loaded.shuffle();
+      if (!mounted) return;
+      setState(() {
+        _spiritStations
+          ..clear()
+          ..addAll(loaded);
+        _spiritStationIndex = -1;
+        _spiritStatus = '${loaded.length} stream HTTPS siap dipindai';
+      });
+    } catch (error) {
       if (mounted) {
-        setState(() {
-          _radioInstalled = result;
-          _radioChecking = false;
-        });
+        setState(() => _spiritStatus = 'Gagal memuat radio: $error');
       }
-    } catch (_) {
-      if (mounted) setState(() => _radioChecking = false);
+    } finally {
+      if (mounted) setState(() => _spiritLoading = false);
     }
   }
 
-  Future<void> _openRadio() async {
-    try {
-      final opened =
-          await evpChannel.invokeMethod<bool>('openSamsungRadio') ?? false;
-      _showMessage(opened
-          ? 'Radio Samsung dibuka. Pasang earphone kabel sebagai antena FM.'
-          : 'Radio Samsung tidak terdeteksi. Buka aplikasi Radio dari daftar aplikasi Samsung.');
-    } catch (error) {
-      _showMessage('Radio tidak dapat dibuka: ' + error.toString());
+  Future<void> _startSpiritBox() async {
+    if (_spiritScanning || _spiritSwitching) return;
+    if (_spiritStations.length < 3) {
+      await _loadSpiritStations();
     }
+    if (!mounted || _spiritStations.isEmpty) return;
+    setState(() {
+      _spiritScanning = true;
+      _spiritStatus = 'Memulai pemindaian stream…';
+    });
+    await _spiritPlayer.setReleaseMode(ReleaseMode.stop);
+    await _spiritPlayer.setVolume(_spiritVolume);
+    if (_spiritNoiseEnabled) await _startSpiritNoise();
+    await _nextSpiritStation();
+    _spiritScanTimer?.cancel();
+    _spiritScanTimer = Timer.periodic(
+      Duration(milliseconds: (_spiritIntervalSeconds * 1000).round()),
+      (_) => unawaited(_nextSpiritStation()),
+    );
+  }
+
+  Future<void> _stopSpiritBox() async {
+    _spiritScanTimer?.cancel();
+    _spiritScanTimer = null;
+    _spiritScanning = false;
+    _spiritSwitching = false;
+    try { await _spiritPlayer.stop(); } catch (_) {}
+    try { await _spiritNoisePlayer.stop(); } catch (_) {}
+    if (mounted) {
+      setState(() {
+        _spiritStatus = 'Pemindaian dihentikan';
+        _spiritNoiseEnabled = false;
+      });
+    }
+  }
+
+  Future<void> _nextSpiritStation() async {
+    if (!_spiritScanning || _spiritSwitching || _spiritStations.isEmpty) return;
+    _spiritSwitching = true;
+    try {
+      final next = (_spiritStationIndex + 1) % _spiritStations.length;
+      if (next == 0 && _spiritStationIndex >= 0) {
+        _spiritStations.shuffle();
+      }
+      final index = next;
+      final station = _spiritStations[index];
+      if (mounted) {
+        setState(() {
+          _spiritStationIndex = index;
+          _currentSpiritStation = station;
+          _spiritStatus = 'Menghubungkan CH ${index + 1}…';
+        });
+      }
+      // Count this station selection with Radio Browser in the background;
+      // playback uses the already-resolved HTTPS URL to avoid delaying scans.
+      unawaited(_radioBrowser.resolveAndCount(station).catchError((_) => station.streamUrl));
+      await _spiritPlayer.stop();
+      await _spiritPlayer.play(
+        UrlSource(station.streamUrl),
+        volume: _spiritVolume,
+      );
+      final stamp = DateTime.now().toIso8601String();
+      final historyLine = '${stamp.substring(11, 19)} • CH ${index + 1} • ${station.name}';
+      _spiritHistory.insert(0, historyLine);
+      if (_spiritHistory.length > 8) _spiritHistory.removeLast();
+      _log.addMarker('SPIRITBOX_CH_${index + 1}:${station.name}');
+      if (mounted && _spiritScanning) {
+        setState(() => _spiritStatus = 'Memutar stream CH ${index + 1}');
+      }
+    } catch (error) {
+      if (mounted) setState(() => _spiritStatus = 'Stream gagal diputar: $error');
+    } finally {
+      _spiritSwitching = false;
+    }
+  }
+
+  Future<void> _startSpiritNoise() async {
+    try {
+      await _spiritNoisePlayer.setReleaseMode(ReleaseMode.loop);
+      await _spiritNoisePlayer.setVolume(_spiritNoiseVolume);
+      await _spiritNoisePlayer.play(
+        BytesSource(_spiritNoiseBytes, mimeType: 'audio/wav'),
+      );
+    } catch (error) {
+      if (mounted) setState(() => _spiritStatus = 'White noise gagal diputar: $error');
+    }
+  }
+
+  Future<void> _toggleSpiritNoise(bool enabled) async {
+    setState(() => _spiritNoiseEnabled = enabled);
+    if (enabled && _spiritScanning) {
+      await _startSpiritNoise();
+    } else if (!enabled) {
+      await _spiritNoisePlayer.stop();
+    }
+  }
+
+  void _setSpiritInterval(double value) {
+    setState(() => _spiritIntervalSeconds = value);
+    if (_spiritScanning) {
+      _spiritScanTimer?.cancel();
+      _spiritScanTimer = Timer.periodic(
+        Duration(milliseconds: (value * 1000).round()),
+        (_) => unawaited(_nextSpiritStation()),
+      );
+    }
+  }
+
+  void _setSpiritVolume(double value) {
+    setState(() => _spiritVolume = value);
+    if (_spiritScanning) unawaited(_spiritPlayer.setVolume(value));
+  }
+
+  void _setSpiritNoiseVolume(double value) {
+    setState(() => _spiritNoiseVolume = value);
+    if (_spiritNoiseEnabled) unawaited(_spiritNoisePlayer.setVolume(value));
   }
 
   Future<void> _startSession() async {
@@ -354,7 +489,9 @@ class _EvpLabScreenState extends State<EvpLabScreen>
           children: [
             _introCard(),
             const SizedBox(height: 14),
-            _radioCard(),
+            _spiritBoxCard(),
+            const SizedBox(height: 10),
+            _fmHardwareInfoCard(),
             const SizedBox(height: 14),
             _sensorCard(),
             const SizedBox(height: 14),
@@ -410,53 +547,224 @@ class _EvpLabScreenState extends State<EvpLabScreen>
         ),
       );
 
-  Widget _radioCard() => Card(
-        color: const Color(0xFFFFFCF5),
+
+  Widget _spiritBoxCard() => Card(
+        color: const Color(0xFF111A17),
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('FM RADIO • TUNER FISIK',
-                  style: TextStyle(
-                      color: Color(0xFF742737),
+              const Row(children: [
+                Icon(Icons.graphic_eq, color: Color(0xFF8DE0A5)),
+                SizedBox(width: 8),
+                Text('SPIRIT BOX • LIVE INTERNET RADIO',
+                    style: TextStyle(
+                      color: Color(0xFF8DE0A5),
                       fontWeight: FontWeight.w900,
-                      letterSpacing: 1)),
-              const SizedBox(height: 9),
+                      letterSpacing: .7,
+                    )),
+              ]),
+              const SizedBox(height: 8),
+              Text(
+                _spiritStatus,
+                style: const TextStyle(color: Colors.white70, fontSize: 11),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(13),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF20352B),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFF54765F)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _currentSpiritStation == null
+                          ? 'CH -- / --'
+                          : 'CH ${_spiritStationIndex + 1} / ${_spiritStations.length}',
+                      style: const TextStyle(
+                        color: Color(0xFF9BE8AF),
+                        fontSize: 10,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 1,
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    Text(
+                      _currentSpiritStation?.name ?? 'Belum ada stream dipilih',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      _currentSpiritStation?.description ??
+                          'Pilih Mulai untuk memuat stasiun radio HTTPS.',
+                      style: const TextStyle(color: Colors.white60, fontSize: 10),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
               Row(children: [
-                const Icon(Icons.radio, size: 30, color: Color(0xFF762434)),
-                const SizedBox(width: 10),
                 Expanded(
-                  child: Text(
-                    _radioChecking
-                        ? 'Memeriksa aplikasi Radio Samsung…'
-                        : _radioInstalled
-                            ? 'Paket Radio Samsung terdeteksi.'
-                            : 'Aplikasi Radio Samsung tidak terdeteksi.',
-                    style: const TextStyle(
-                        fontSize: 12, fontWeight: FontWeight.w700),
+                  child: FilledButton.icon(
+                    onPressed: _spiritLoading
+                        ? null
+                        : (_spiritScanning ? _stopSpiritBox : _startSpiritBox),
+                    icon: Icon(_spiritScanning
+                        ? Icons.stop_circle_outlined
+                        : Icons.play_arrow),
+                    label: Text(_spiritLoading
+                        ? 'Memuat…'
+                        : (_spiritScanning ? 'Stop Scan' : 'Start Spirit Box')),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: _spiritScanning
+                          ? const Color(0xFF8C3030)
+                          : const Color(0xFF38764A),
+                      foregroundColor: Colors.white,
+                    ),
                   ),
+                ),
+                const SizedBox(width: 8),
+                IconButton(
+                  tooltip: 'Lewati ke stream berikutnya',
+                  onPressed: _spiritScanning ? () => _nextSpiritStation() : null,
+                  icon: const Icon(Icons.skip_next, color: Color(0xFF9BE8AF)),
+                ),
+                IconButton(
+                  tooltip: 'Muat ulang daftar stream',
+                  onPressed: _spiritScanning || _spiritLoading
+                      ? null
+                      : _loadSpiritStations,
+                  icon: const Icon(Icons.refresh, color: Color(0xFF9BE8AF)),
                 ),
               ]),
               const SizedBox(height: 8),
-              const Text(
-                'Tombol ini hanya membuka aplikasi Radio bawaan. PADMA belum mengendalikan tuner, melakukan scan frekuensi, atau mengambil audio FM karena integrasi Samsung FM SDK belum tersedia.',
-                style: TextStyle(
-                    fontSize: 11, height: 1.45, color: Color(0xFF68543F)),
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text('Durasi setiap kanal',
+                        style: TextStyle(color: Colors.white70, fontSize: 11)),
+                  ),
+                  Text('${_spiritIntervalSeconds.toStringAsFixed(1)} dtk',
+                      style: const TextStyle(
+                          color: Color(0xFF9BE8AF),
+                          fontWeight: FontWeight.w800,
+                          fontSize: 11)),
+                ],
               ),
-              const SizedBox(height: 10),
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  onPressed: Platform.isAndroid ? _openRadio : null,
-                  icon: const Icon(Icons.open_in_new),
-                  label: const Text('Buka Radio Samsung'),
+              Slider(
+                value: _spiritIntervalSeconds,
+                min: 2,
+                max: 10,
+                divisions: 16,
+                onChanged: _setSpiritInterval,
+                activeColor: const Color(0xFF8DE0A5),
+              ),
+              SwitchListTile.adaptive(
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                value: _spiritNoiseEnabled,
+                onChanged: _toggleSpiritNoise,
+                title: const Text('Campur white noise',
+                    style: TextStyle(color: Colors.white, fontSize: 12)),
+                subtitle: const Text('Noise sintetis lokal, bukan audio FM',
+                    style: TextStyle(color: Colors.white54, fontSize: 10)),
+                activeColor: const Color(0xFF8DE0A5),
+              ),
+              if (_spiritNoiseEnabled) ...[
+                Row(children: [
+                  const Expanded(
+                    child: Text('Volume white noise',
+                        style: TextStyle(color: Colors.white70, fontSize: 11)),
+                  ),
+                  Text('${(_spiritNoiseVolume * 100).round()}%',
+                      style: const TextStyle(color: Colors.white70, fontSize: 11)),
+                ]),
+                Slider(
+                  value: _spiritNoiseVolume,
+                  min: 0,
+                  max: 0.12,
+                  divisions: 12,
+                  onChanged: _setSpiritNoiseVolume,
+                  activeColor: const Color(0xFF8DE0A5),
                 ),
+              ],
+              Row(children: [
+                const Expanded(
+                  child: Text('Volume radio',
+                      style: TextStyle(color: Colors.white70, fontSize: 11)),
+                ),
+                Text('${(_spiritVolume * 100).round()}%',
+                    style: const TextStyle(color: Colors.white70, fontSize: 11)),
+              ]),
+              Slider(
+                value: _spiritVolume,
+                min: 0,
+                max: 1,
+                divisions: 20,
+                onChanged: _setSpiritVolume,
+                activeColor: const Color(0xFF8DE0A5),
               ),
+              if (_spiritHistory.isNotEmpty) ...[
+                const Divider(color: Color(0xFF395346)),
+                const Text('RIWAYAT KANAL',
+                    style: TextStyle(
+                      color: Color(0xFF8DE0A5),
+                      fontSize: 10,
+                      fontWeight: FontWeight.w900,
+                    )),
+                const SizedBox(height: 5),
+                for (final line in _spiritHistory.take(5))
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 3),
+                    child: Text(line,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                            color: Colors.white70, fontSize: 10)),
+                  ),
+              ],
+              const SizedBox(height: 8),
               const Text(
-                'Pada Galaxy Note10 Lite, earphone kabel berfungsi sebagai antena FM. Earphone tetap terpasang saat memilih pemutaran melalui speaker.',
-                style: TextStyle(
-                    fontSize: 10, height: 1.4, color: Color(0xFF806F5C)),
+                'Spirit Box PADMA memindai potongan live stream radio internet melalui jaringan data/Wi-Fi. Ini bukan tuning frekuensi FM antena dan bukan pengambilan audio dari aplikasi Radio Samsung. Fragmen yang terdengar berasal dari siaran radio biasa; hasilnya bukan bukti komunikasi paranormal.',
+                style: TextStyle(color: Colors.white60, fontSize: 10, height: 1.45),
+              ),
+            ],
+          ),
+        ),
+      );
+
+  Widget _fmHardwareInfoCard() => Card(
+        color: const Color(0xFFFFF2D9),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Row(children: [
+                Icon(Icons.radio, color: Color(0xFF762434)),
+                SizedBox(width: 8),
+                Text('FM TUNER FISIK • STATUS AKSES',
+                    style: TextStyle(
+                      color: Color(0xFF742737),
+                      fontWeight: FontWeight.w900,
+                      fontSize: 11,
+                    )),
+              ]),
+              const SizedBox(height: 7),
+              const Text(
+                'Menemukan aplikasi Radio Samsung tidak membuktikan bahwa aplikasi pihak ketiga dapat mengendalikan tuner. Samsung menyediakan Galaxy FM Radio SDK melalui proses kemitraan, dan hanya untuk perangkat dengan modul FM yang didukung. Model Galaxy Note10 Lite SM-N770F tidak tercantum dalam daftar contoh perangkat SDK yang dipublikasikan; spesifikasi ritel yang ditemukan juga mencatat FM Radio tidak tersedia. Karena itu PADMA tidak menampilkan tombol scan/tune FM palsu.',
+                style: TextStyle(fontSize: 10, height: 1.45, color: Color(0xFF68543F)),
               ),
             ],
           ),
