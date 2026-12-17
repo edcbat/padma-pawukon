@@ -34,6 +34,7 @@ if MANIFEST.exists():
     for permission in (
         "android.permission.CAMERA",
         "android.permission.RECORD_AUDIO",
+        "android.permission.INTERNET",
     ):
         if permission not in raw:
             raw = re.sub(
