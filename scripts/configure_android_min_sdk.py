@@ -21,13 +21,13 @@ if settings_path is None:
 
 settings = settings_path.read_text()
 settings, agp_count = re.subn(
-    r'(id\s+["\']com\.android\.application["\']\s+version\s+["\'])[^"\']+(["\']\s+apply\s+false)',
+    r'(id\s*\(?\s*["\']com\.android\.application["\']\)?\s+version\s+["\'])[^"\']+(["\']\s+apply\s+false)',
     rf'\g<1>{AGP_VERSION}\2',
     settings,
     count=1,
 )
 settings, kotlin_count = re.subn(
-    r'(id\s+["\']org\.jetbrains\.kotlin\.android["\']\s+version\s+["\'])[^"\']+(["\']\s+apply\s+false)',
+    r'(id\s*\(?\s*["\']org\.jetbrains\.kotlin\.android["\']\)?\s+version\s+["\'])[^"\']+(["\']\s+apply\s+false)',
     rf'\g<1>{KOTLIN_VERSION}\2',
     settings,
     count=1,
