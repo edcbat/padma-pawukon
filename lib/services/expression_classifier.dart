@@ -186,12 +186,16 @@ class ExpressionClassifier {
 
     final width = image.width;
     final height = image.height;
-    final padX = faceBounds.width * 0.10;
-    final padY = faceBounds.height * 0.10;
-    final left = (faceBounds.left - padX).floor().clamp(0, width - 1).toInt();
-    final top = (faceBounds.top - padY).floor().clamp(0, height - 1).toInt();
-    final right = (faceBounds.right + padX).ceil().clamp(left + 1, width).toInt();
-    final bottom = (faceBounds.bottom + padY).ceil().clamp(top + 1, height).toInt();
+    // Match the upstream model's face crop policy: trim about 10% from each
+    // edge so background pixels do not dominate the face input.
+    final insetX = faceBounds.width * 0.10;
+    final insetY = faceBounds.height * 0.10;
+    final left = (faceBounds.left + insetX).floor().clamp(0, width - 1).toInt();
+    final top = (faceBounds.top + insetY).floor().clamp(0, height - 1).toInt();
+    final right =
+        (faceBounds.right - insetX).ceil().clamp(left + 1, width).toInt();
+    final bottom =
+        (faceBounds.bottom - insetY).ceil().clamp(top + 1, height).toInt();
     final cropWidth = math.max(1, right - left);
     final cropHeight = math.max(1, bottom - top);
 
