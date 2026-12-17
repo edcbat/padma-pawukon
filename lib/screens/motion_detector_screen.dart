@@ -350,6 +350,7 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
             expression = await _expressionClassifier.predict(
               image: image,
               faceBounds: face.boundingBox,
+              rotation: rotation,
             );
           } catch (e) {
             if (mounted && !_disposed) {
