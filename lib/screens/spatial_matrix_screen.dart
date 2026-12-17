@@ -18,7 +18,7 @@ class _PadmaRecorderPermissions implements RecorderPermissions {
 }
 
 /// Real ARCore capture screen. The native recorder writes RGB, depth,
-/// point-cloud, mesh and IMU data into an MCAP dataset. The preview remains
+/// point-cloud and IMU data into an MCAP dataset. The preview remains
 /// the camera texture; no synthetic LiDAR/point-cloud overlay is drawn here.
 class SpatialMatrixScreen extends StatefulWidget {
   const SpatialMatrixScreen({super.key});
@@ -133,7 +133,7 @@ class _SpatialMatrixScreenState extends State<SpatialMatrixScreen> {
       await Share.shareXFiles(
         files,
         subject: 'PADMA Spatial Matrix dataset',
-        text: 'Dataset RGB, depth, point cloud, mesh dan IMU dari sesi ARCore.',
+        text: 'Dataset RGB, depth, point cloud dan IMU dari sesi ARCore.',
       );
     } catch (error) {
       if (mounted) {
