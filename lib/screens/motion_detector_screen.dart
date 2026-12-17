@@ -300,6 +300,7 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
           await controller.stopVideoRecording();
         }
       } catch (_) {}
+      _videoRecording = false;
       try {
         if (controller.value.isStreamingImages) {
           await controller.stopImageStream();
