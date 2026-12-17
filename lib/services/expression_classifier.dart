@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
+import 'package:google_mlkit_commons/google_mlkit_commons.dart';
 import 'package:tflite_flutter_gdx_plus/tflite_flutter_gdx_plus.dart';
 
 /// Classifies visible facial-expression patterns only. This is not a mood,
@@ -102,13 +103,14 @@ class ExpressionClassifier {
   Future<ExpressionPrediction> predict({
     required CameraImage image,
     required Rect faceBounds,
+    required InputImageRotation rotation,
   }) async {
     final worker = _worker;
     if (worker == null) {
       throw StateError('Model ekspresi belum dimuat.');
     }
 
-    final input = _buildInput(image, faceBounds);
+    final input = _buildInput(image, faceBounds, rotation);
     final output = <List<double>>[
       List<double>.filled(labels.length, 0.0),
     ];
@@ -176,9 +178,59 @@ class ExpressionClassifier {
     return values.map((value) => value / sum).toList(growable: false);
   }
 
+  /// ML Kit reports face bounds in the rotation-corrected image coordinate
+  /// space. CameraImage planes remain in sensor/native orientation, so map
+  /// the rectangle back before sampling YUV pixels.
+  static Rect mapFaceBoundsToRawImage({
+    required Rect faceBounds,
+    required int imageWidth,
+    required int imageHeight,
+    required InputImageRotation rotation,
+  }) {
+    final Rect mapped;
+    switch (rotation) {
+      case InputImageRotation.rotation0deg:
+        mapped = faceBounds;
+        break;
+      case InputImageRotation.rotation90deg:
+        mapped = Rect.fromLTRB(
+          faceBounds.top,
+          imageHeight - faceBounds.right,
+          faceBounds.bottom,
+          imageHeight - faceBounds.left,
+        );
+        break;
+      case InputImageRotation.rotation180deg:
+        mapped = Rect.fromLTRB(
+          imageWidth - faceBounds.right,
+          imageHeight - faceBounds.bottom,
+          imageWidth - faceBounds.left,
+          imageHeight - faceBounds.top,
+        );
+        break;
+      case InputImageRotation.rotation270deg:
+        mapped = Rect.fromLTRB(
+          imageWidth - faceBounds.bottom,
+          faceBounds.left,
+          imageWidth - faceBounds.top,
+          faceBounds.right,
+        );
+        break;
+    }
+    final left = mapped.left.clamp(0.0, imageWidth.toDouble());
+    final top = mapped.top.clamp(0.0, imageHeight.toDouble());
+    final right = mapped.right.clamp(0.0, imageWidth.toDouble());
+    final bottom = mapped.bottom.clamp(0.0, imageHeight.toDouble());
+    if (right <= left || bottom <= top) {
+      throw StateError('Area wajah berada di luar frame kamera.');
+    }
+    return Rect.fromLTRB(left, top, right, bottom);
+  }
+
   List<List<List<List<double>>>> _buildInput(
     CameraImage image,
     Rect faceBounds,
+    InputImageRotation rotation,
   ) {
     if (image.planes.length < 3) {
       throw StateError('Format kamera bukan YUV420 tiga-plane.');
@@ -186,16 +238,22 @@ class ExpressionClassifier {
 
     final width = image.width;
     final height = image.height;
+    final rawFaceBounds = mapFaceBoundsToRawImage(
+      faceBounds: faceBounds,
+      imageWidth: width,
+      imageHeight: height,
+      rotation: rotation,
+    );
     // Match the upstream model's face crop policy: trim about 10% from each
     // edge so background pixels do not dominate the face input.
-    final insetX = faceBounds.width * 0.10;
-    final insetY = faceBounds.height * 0.10;
-    final left = (faceBounds.left + insetX).floor().clamp(0, width - 1).toInt();
-    final top = (faceBounds.top + insetY).floor().clamp(0, height - 1).toInt();
+    final insetX = rawFaceBounds.width * 0.10;
+    final insetY = rawFaceBounds.height * 0.10;
+    final left = (rawFaceBounds.left + insetX).floor().clamp(0, width - 1).toInt();
+    final top = (rawFaceBounds.top + insetY).floor().clamp(0, height - 1).toInt();
     final right =
-        (faceBounds.right - insetX).ceil().clamp(left + 1, width).toInt();
+        (rawFaceBounds.right - insetX).ceil().clamp(left + 1, width).toInt();
     final bottom =
-        (faceBounds.bottom - insetY).ceil().clamp(top + 1, height).toInt();
+        (rawFaceBounds.bottom - insetY).ceil().clamp(top + 1, height).toInt();
     final cropWidth = math.max(1, right - left);
     final cropHeight = math.max(1, bottom - top);
 
