@@ -4,12 +4,13 @@ from pathlib import Path
 import re
 
 MIN_SDK = 26
-AGP_VERSION = "8.4.0"
-KOTLIN_VERSION = "2.2.20"
-GRADLE_VERSION = "8.7"
+COMPILE_SDK = 36
+AGP_VERSION = "9.3.1"
+KOTLIN_VERSION = "2.4.20"
+GRADLE_VERSION = "9.5.0"
 
-# Flutter 3.24.5 templates use AGP 8.1.0, Kotlin 1.8.22, and Gradle 8.3.
-# LiteRT's Android plugin uses Kotlin 2.2 metadata; upgrade to a compatible set.
+# Flutter 3.50 requires AGP >=9.1.1, Gradle >=9.3.1 and KGP >=2.4.10.
+# Use the Flutter 3.50 template defaults to avoid unsupported build toolchains.
 settings_candidates = [
     Path("android/settings.gradle"),
     Path("android/settings.gradle.kts"),
@@ -72,4 +73,4 @@ app_text = app_text.replace(
 if "minSdkVersion 26" not in app_text and "minSdk = 26" not in app_text:
     raise RuntimeError(f"Could not set minSdk 26 in {app_path}")
 app_path.write_text(app_text)
-print(f"Android minimum SDK set to {MIN_SDK} in {app_path}")
+print(f"Android compile SDK set to {COMPILE_SDK}; minimum SDK set to {MIN_SDK} in {app_path}")
