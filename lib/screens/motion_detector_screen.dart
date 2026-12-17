@@ -8,12 +8,14 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show DeviceOrientation;
+import 'package:path_provider/path_provider.dart';
 import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
 import 'package:google_mlkit_pose_detection/google_mlkit_pose_detection.dart';
 
 import '../services/motion_classifier.dart';
 import '../services/expression_classifier.dart';
 import '../services/white_noise_generator.dart';
+import 'spatial_matrix_screen.dart';
 import '../widgets/batik_pattern.dart';
 
 class MotionDetectorScreen extends StatefulWidget {
@@ -68,6 +70,13 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
   double _movementIntensity = 0;
   Map<String, ui.Offset>? _previousPoints;
   int _framesAnalysed = 0;
+  double _minExposureOffset = 0;
+  double _maxExposureOffset = 0;
+  double _exposureOffset = 0;
+  bool _nightMode = false;
+  bool _videoRecording = false;
+  bool _videoBusy = false;
+  String? _lastVideoPath;
 
   static const Map<DeviceOrientation, int> _orientationDegrees = {
     DeviceOrientation.portraitUp: 0,
@@ -177,6 +186,15 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
         imageFormatGroup: ImageFormatGroup.yuv420,
       );
       await candidate.initialize();
+      try {
+        _minExposureOffset = await candidate.getMinExposureOffset();
+        _maxExposureOffset = await candidate.getMaxExposureOffset();
+        _exposureOffset = 0;
+      } catch (_) {
+        _minExposureOffset = 0;
+        _maxExposureOffset = 0;
+        _exposureOffset = 0;
+      }
       await _ensureExpressionModel();
 
       if (!mounted || !_wantsCamera || !_appResumed || _disposed) {
@@ -220,6 +238,7 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
 
   Future<void> _stopCamera() async {
     _wantsCamera = false;
+    if (_videoRecording) await _finishVideoRecording(restartImageStream: false);
     await _releaseCamera();
     if (mounted) {
       setState(() {
@@ -243,8 +262,8 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
   }
 
   Future<void> _switchCamera() async {
-    if (!_running || _starting || _switchingCamera || !_wantsCamera ||
-        !_canSwitchCamera) return;
+    if (!_running || _starting || _switchingCamera || _wantsCamera == false ||
+        !_canSwitchCamera || _videoRecording) return;
     setState(() => _switchingCamera = true);
     try {
       final nextDirection =
@@ -277,6 +296,11 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
 
     if (controller != null) {
       try {
+        if (controller.value.isRecordingVideo) {
+          await controller.stopVideoRecording();
+        }
+      } catch (_) {}
+      try {
         if (controller.value.isStreamingImages) {
           await controller.stopImageStream();
         }
@@ -292,6 +316,107 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
         await pending;
       } catch (_) {}
     }
+  }
+
+
+  Future<void> _setCameraExposure(double value) async {
+    final camera = _camera;
+    if (camera == null || !_running || _videoRecording) return;
+    try {
+      await camera.setExposureOffset(value);
+      if (mounted) setState(() => _exposureOffset = value);
+    } catch (error) {
+      if (mounted) setState(() => _error = 'Exposure kamera tidak didukung: $error');
+    }
+  }
+
+  Future<void> _toggleNightMode(bool enabled) async {
+    if (_minExposureOffset == _maxExposureOffset) {
+      _showCameraMessage('Perangkat tidak menyediakan kontrol exposure melalui API kamera.');
+      return;
+    }
+    setState(() => _nightMode = enabled);
+    final target = enabled
+        ? (1.5.clamp(_minExposureOffset, _maxExposureOffset)).toDouble()
+        : 0.0.clamp(_minExposureOffset, _maxExposureOffset).toDouble();
+    await _setCameraExposure(target);
+  }
+
+  Future<void> _startVideoRecording() async {
+    final camera = _camera;
+    if (camera == null || !_running || _videoBusy || _videoRecording) return;
+    setState(() => _videoBusy = true);
+    try {
+      if (camera.value.isStreamingImages) {
+        await camera.stopImageStream();
+      }
+      await camera.startVideoRecording();
+      if (mounted) setState(() => _videoRecording = true);
+      _showCameraMessage('Perekaman video dimulai (tanpa audio).');
+    } catch (error) {
+      if (mounted) setState(() => _error = 'Rekam video gagal: $error');
+      try {
+        if (_running && !camera.value.isStreamingImages) {
+          await camera.startImageStream(_onCameraImage);
+        }
+      } catch (_) {}
+    } finally {
+      if (mounted) setState(() => _videoBusy = false);
+    }
+  }
+
+  Future<void> _finishVideoRecording({bool restartImageStream = true}) async {
+    final camera = _camera;
+    if (camera == null || !_videoRecording || _videoBusy) return;
+    setState(() => _videoBusy = true);
+    try {
+      final clip = await camera.stopVideoRecording();
+      final directory = await getApplicationDocumentsDirectory();
+      final targetDirectory = Directory('${directory.path}/PADMA_CAMERA');
+      if (!await targetDirectory.exists()) {
+        await targetDirectory.create(recursive: true);
+      }
+      final stamp = DateTime.now()
+          .toIso8601String()
+          .replaceAll(':', '-')
+          .replaceAll('.', '-');
+      final destination = File('${targetDirectory.path}/PADMA_CAMERA_$stamp.mp4');
+      await File(clip.path).copy(destination.path);
+      _lastVideoPath = destination.path;
+      if (restartImageStream && _running && !camera.value.isStreamingImages) {
+        await camera.startImageStream(_onCameraImage);
+      }
+      if (mounted) {
+        setState(() => _videoRecording = false);
+        _showCameraMessage('Video tersimpan: ${destination.uri.pathSegments.last}');
+      }
+    } catch (error) {
+      if (mounted) setState(() => _error = 'Gagal menyimpan video: $error');
+    } finally {
+      if (mounted) setState(() => _videoBusy = false);
+    }
+  }
+
+  void _showCameraMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _openSpatialMatrix() async {
+    final shouldResume = _running;
+    if (_videoRecording) await _finishVideoRecording(restartImageStream: false);
+    if (shouldResume) await _stopCamera();
+    if (!mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const SpatialMatrixScreen(),
+      ),
+    );
+    if (!mounted || !shouldResume) return;
+    _wantsCamera = true;
+    await _startCamera();
   }
 
   void _onCameraImage(CameraImage image) {
@@ -703,7 +828,68 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
           ),
           const SizedBox(height: 8),
           OutlinedButton.icon(
-            onPressed: _running && !_starting && !_switchingCamera && _canSwitchCamera
+            onPressed: _starting || _switchingCamera || _videoRecording
+                ? null
+                : _openSpatialMatrix,
+            icon: const Icon(Icons.view_in_ar),
+            label: const Text('Buka SPATIAL MATRIX • DEPTH • POINT CLOUD'),
+          ),
+          const SizedBox(height: 8),
+          Row(children: [
+            Expanded(
+              child: FilledButton.icon(
+                onPressed: !_running || _videoBusy
+                    ? null
+                    : (_videoRecording
+                        ? () => _finishVideoRecording()
+                        : _startVideoRecording),
+                icon: Icon(_videoRecording
+                    ? Icons.stop_circle_outlined
+                    : Icons.fiber_manual_record),
+                label: Text(_videoBusy
+                    ? 'Memproses…'
+                    : (_videoRecording ? 'Stop Record' : 'Record Video')),
+                style: FilledButton.styleFrom(
+                  backgroundColor: _videoRecording
+                      ? const Color(0xFF9B3030)
+                      : const Color(0xFF792637),
+                  foregroundColor: Colors.white,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            IconButton.filledTonal(
+              onPressed: !_running || _videoRecording
+                  ? null
+                  : () => _toggleNightMode(!_nightMode),
+              icon: Icon(_nightMode ? Icons.nightlight : Icons.nightlight_outlined),
+              tooltip: 'Night exposure mode',
+            ),
+          ]),
+          if (_running && !_videoRecording && _maxExposureOffset > _minExposureOffset) ...[
+            Row(children: [
+              const Expanded(
+                child: Text('NIGHT / EXPOSURE',
+                    style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800)),
+              ),
+              Text(_exposureOffset.toStringAsFixed(1) + ' EV',
+                  style: const TextStyle(fontSize: 10)),
+            ]),
+            Slider(
+              value: _exposureOffset.clamp(_minExposureOffset, _maxExposureOffset).toDouble(),
+              min: _minExposureOffset,
+              max: _maxExposureOffset,
+              onChanged: _setCameraExposure,
+            ),
+          ],
+          if (_lastVideoPath != null)
+            Text(
+              'Video terakhir: ${_lastVideoPath!.split(Platform.pathSeparator).last}',
+              style: const TextStyle(fontSize: 10, color: Color(0xFF806F5C)),
+            ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: _running && !_starting && !_switchingCamera && _canSwitchCamera && !_videoRecording
                 ? _switchCamera
                 : null,
             icon: const Icon(Icons.flip_camera_android),
