@@ -66,6 +66,10 @@ if app_path is None:
 
 app_text = app_path.read_text()
 app_text = app_text.replace(
+    "compileSdkVersion flutter.compileSdkVersion", f"compileSdkVersion {COMPILE_SDK}"
+).replace(
+    "compileSdk = flutter.compileSdkVersion", f"compileSdk = {COMPILE_SDK}"
+).replace(
     "minSdkVersion flutter.minSdkVersion", f"minSdkVersion {MIN_SDK}"
 ).replace(
     "minSdk = flutter.minSdkVersion", f"minSdk = {MIN_SDK}"
