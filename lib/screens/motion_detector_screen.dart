@@ -297,7 +297,21 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
     if (controller != null) {
       try {
         if (controller.value.isRecordingVideo) {
-          await controller.stopVideoRecording();
+          final clip = await controller.stopVideoRecording();
+          final directory = await getApplicationDocumentsDirectory();
+          final targetDirectory = Directory('${directory.path}/PADMA_CAMERA');
+          if (!await targetDirectory.exists()) {
+            await targetDirectory.create(recursive: true);
+          }
+          final stamp = DateTime.now()
+              .toIso8601String()
+              .replaceAll(':', '-')
+              .replaceAll('.', '-');
+          final destination = File(
+            '${targetDirectory.path}/PADMA_CAMERA_$stamp.mp4',
+          );
+          await File(clip.path).copy(destination.path);
+          _lastVideoPath = destination.path;
         }
       } catch (_) {}
       _videoRecording = false;
@@ -1157,7 +1171,7 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
           ]),
           SizedBox(height: 8),
           Text(
-            'Pemrosesan dilakukan di perangkat. Aplikasi tidak merekam video, tidak menyimpan foto, dan tidak mengunggah frame kamera. Kamera berhenti ketika Anda menekan Hentikan atau meninggalkan layar.',
+            'Analisis wajah dan pose berjalan di perangkat; frame analisis tidak diunggah otomatis. Kamera hanya menyimpan video ketika Anda menekan Record Video. Video disimpan lokal di folder privat PADMA_CAMERA, tanpa audio mikrofon. Hentikan kamera untuk mengakhiri sesi.',
             style: TextStyle(fontSize: 11, height: 1.45, color: Color(0xFF68543F)),
           ),
           SizedBox(height: 6),
