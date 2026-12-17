@@ -28,7 +28,7 @@ def main() -> None:
     if len(data) < 8 or data[4:8] != b"TFL3":
         raise RuntimeError("Downloaded file is not a valid TensorFlow Lite model.")
 
-    git_blob = b"blob " + str(len(data)).encode("ascii") + b"\\0" + data
+    git_blob = b"blob " + str(len(data)).encode("ascii") + b"\0" + data
     actual_sha = hashlib.sha1(git_blob).hexdigest()
     if actual_sha != EXPECTED_GIT_BLOB_SHA1:
         raise RuntimeError(
