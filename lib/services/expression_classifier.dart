@@ -165,7 +165,7 @@ class ExpressionClassifier {
     final sum = values.fold<double>(0.0, (a, b) => a + b);
     final hasNegative = values.any((value) => value < 0);
     if (hasNegative || sum <= 0 || (sum - 1.0).abs() > 0.08) {
-      final maxValue = values.reduce(math.max);
+      final maxValue = values.reduce((a, b) => a > b ? a : b);
       final exps = values.map((value) => math.exp(value - maxValue)).toList();
       final expSum = exps.fold<double>(0.0, (a, b) => a + b);
       if (!expSum.isFinite || expSum <= 0) {
@@ -188,10 +188,10 @@ class ExpressionClassifier {
     final height = image.height;
     final padX = faceBounds.width * 0.10;
     final padY = faceBounds.height * 0.10;
-    final left = (faceBounds.left - padX).floor().clamp(0, width - 1);
-    final top = (faceBounds.top - padY).floor().clamp(0, height - 1);
-    final right = (faceBounds.right + padX).ceil().clamp(left + 1, width);
-    final bottom = (faceBounds.bottom + padY).ceil().clamp(top + 1, height);
+    final left = (faceBounds.left - padX).floor().clamp(0, width - 1).toInt();
+    final top = (faceBounds.top - padY).floor().clamp(0, height - 1).toInt();
+    final right = (faceBounds.right + padX).ceil().clamp(left + 1, width).toInt();
+    final bottom = (faceBounds.bottom + padY).ceil().clamp(top + 1, height).toInt();
     final cropWidth = math.max(1, right - left);
     final cropHeight = math.max(1, bottom - top);
 
@@ -203,9 +203,9 @@ class ExpressionClassifier {
       inputSize,
       (targetY) => List<List<double>>.generate(inputSize, (targetX) {
         final sourceX =
-            (left + targetX * cropWidth ~/ inputSize).clamp(0, width - 1);
+            (left + targetX * cropWidth ~/ inputSize).clamp(0, width - 1).toInt();
         final sourceY =
-            (top + targetY * cropHeight ~/ inputSize).clamp(0, height - 1);
+            (top + targetY * cropHeight ~/ inputSize).clamp(0, height - 1).toInt();
 
         final yIndex = sourceY * yPlane.bytesPerRow +
             sourceX * (yPlane.bytesPerPixel ?? 1);
@@ -221,10 +221,10 @@ class ExpressionClassifier {
         final vValue = vPlane.bytes[vIndex].toDouble() - 128.0;
         final c = math.max(0.0, yValue - 16.0);
 
-        final red = (1.164 * c + 1.596 * vValue).clamp(0.0, 255.0);
+        final red = (1.164 * c + 1.596 * vValue).clamp(0.0, 255.0).toDouble();
         final green = (1.164 * c - 0.392 * uValue - 0.813 * vValue)
-            .clamp(0.0, 255.0);
-        final blue = (1.164 * c + 2.017 * uValue).clamp(0.0, 255.0);
+            .clamp(0.0, 255.0).toDouble();
+        final blue = (1.164 * c + 2.017 * uValue).clamp(0.0, 255.0).toDouble();
         return <double>[red, green, blue];
       }),
     );
