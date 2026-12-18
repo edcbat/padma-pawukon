@@ -44,6 +44,7 @@ class _EvpLabScreenState extends State<EvpLabScreen>
   bool _recording = false;
   bool _recordingBusy = false;
   String _radioStatus = 'Radio FM Samsung belum dibuka';
+  bool _disposed = false;
 
   @override
   void initState() {
@@ -65,6 +66,7 @@ class _EvpLabScreenState extends State<EvpLabScreen>
 
   @override
   void dispose() {
+    _disposed = true;
     WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     unawaited(_cleanup());
