@@ -386,6 +386,8 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
     setState(() => _videoBusy = true);
     try {
       final clip = await camera.stopVideoRecording();
+      // The camera has stopped recording even if the later file copy fails.
+      if (mounted) setState(() => _videoRecording = false);
       final directory = await getApplicationDocumentsDirectory();
       final targetDirectory = Directory('${directory.path}/PADMA_CAMERA');
       if (!await targetDirectory.exists()) {
@@ -406,7 +408,22 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
         _showCameraMessage('Video tersimpan: ${destination.uri.pathSegments.last}');
       }
     } catch (error) {
-      if (mounted) setState(() => _error = 'Gagal menyimpan video: $error');
+      if (mounted) {
+        setState(() {
+          _videoRecording = false;
+          _error = 'Gagal menyimpan video: $error';
+        });
+      }
+      // Restore live analysis when recording has ended but saving failed.
+      if (restartImageStream &&
+          _running &&
+          camera.value.isInitialized &&
+          !camera.value.isStreamingImages &&
+          !camera.value.isRecordingVideo) {
+        try {
+          await camera.startImageStream(_onCameraImage);
+        } catch (_) {}
+      }
     } finally {
       if (mounted) setState(() => _videoBusy = false);
     }
