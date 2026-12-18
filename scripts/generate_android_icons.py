@@ -5,7 +5,7 @@ import cairosvg
 ROOT = Path(__file__).resolve().parents[1]
 SVG = ROOT / "assets" / "branding" / "gunungan.svg"
 PNG = ROOT / "assets" / "generated" / "gunungan_app_icon.png"
-GRADLE = ROOT / "android" / "app" / "build.gradle"
+GRADLE_CANDIDATES = [\n    ROOT / "android" / "app" / "build.gradle",\n    ROOT / "android" / "app" / "build.gradle.kts",\n]
 MANIFEST = ROOT / "android" / "app" / "src" / "main" / "AndroidManifest.xml"
 PNG.parent.mkdir(parents=True, exist_ok=True)
 
@@ -360,24 +360,40 @@ class MainActivity : FlutterActivity() {{
     encoding="utf-8",
 )
 
-if GRADLE.exists():
-    gradle = GRADLE.read_text(encoding="utf-8")
-    # ML Kit pose detection requires Android API 23+, and the selected compatible
-    # ML Kit Flutter plugins compile against Android SDK 35 and Java 11.
-    gradle, compile_count = re.subn(
-        r'(?m)^(\s*compileSdk(?:Version)?\s+).+$',
-        r'\g<1>35',
-        gradle,
-        count=1,
-    )
-    gradle, min_count = re.subn(
-        r'(?m)^(\s*minSdk(?:Version)?\s+).+$',
-        r'\g<1>23',
-        gradle,
-        count=1,
-    )
+gradle_path = next((path for path in GRADLE_CANDIDATES if path.exists()), None)
+if gradle_path is not None:
+    gradle = gradle_path.read_text(encoding="utf-8")
+    is_kotlin_dsl = gradle_path.name.endswith(".kts")
+
+    # Keep SDK levels aligned with the LiteRT configuration script.
+    if is_kotlin_dsl:
+        gradle, compile_count = re.subn(
+            r"(?m)^(\\s*compileSdk\\s*=\\s*).+$",
+            r"\\g<1>36",
+            gradle,
+            count=1,
+        )
+        gradle, min_count = re.subn(
+            r"(?m)^(\\s*minSdk\\s*=\\s*).+$",
+            r"\\g<1>26",
+            gradle,
+            count=1,
+        )
+    else:
+        gradle, compile_count = re.subn(
+            r"(?m)^(\\s*compileSdk(?:Version)?\\s+).+$",
+            r"\\g<1>36",
+            gradle,
+            count=1,
+        )
+        gradle, min_count = re.subn(
+            r"(?m)^(\\s*minSdk(?:Version)?\\s+).+$",
+            r"\\g<1>26",
+            gradle,
+            count=1,
+        )
     if compile_count != 1 or min_count != 1:
-        raise SystemExit("Could not safely set Android compileSdk 35 and minSdk 23.")
+        raise SystemExit("Could not safely set Android compileSdk 36 and minSdk 26.")
 
     gradle = gradle.replace(
         "JavaVersion.VERSION_1_8", "JavaVersion.VERSION_17"
@@ -386,10 +402,19 @@ if GRADLE.exists():
     gradle = gradle.replace('jvmTarget = "1.8"', 'jvmTarget = "17"')
 
     if "DebugProbesKt.bin" not in gradle:
-        android_open = re.search(r"(?m)^android\s*\{\s*$", gradle)
+        android_open = re.search(r"(?m)^android\\s*\\{\\s*$", gradle)
         if not android_open:
             raise SystemExit("Could not find Android Gradle block to exclude debug-only resource.")
-        exclusion = '''android {
+        if is_kotlin_dsl:
+            exclusion = '''android {
+    packaging {
+        resources {
+            excludes += "DebugProbesKt.bin"
+        }
+    }
+'''
+        else:
+            exclusion = '''android {
     packagingOptions {
         resources {
             excludes += ["DebugProbesKt.bin"]
@@ -397,4 +422,4 @@ if GRADLE.exists():
     }
 '''
         gradle = gradle[:android_open.start()] + exclusion + gradle[android_open.end():]
-    GRADLE.write_text(gradle, encoding="utf-8")
+    gradle_path.write_text(gradle, encoding="utf-8")
