@@ -461,7 +461,7 @@ class SpiritBoxAudioEngine(private val context: Context) {
                 val pcm = ShortArray(pitched.size)
                 val fadeSamples = (SAMPLE_RATE * 0.010).toInt().coerceAtLeast(1)
                 val dt = 1.0 / SAMPLE_RATE
-                val highPassAlpha = (1.0 / (1.0 + 1.0 / (2.0 * PI * 280.0 * dt)))
+                val highPassAlpha = 1.0 / (1.0 + 2.0 * PI * 280.0 * dt)
                 val lowPassAlpha = 1.0 / (1.0 + 1.0 / (2.0 * PI * 3600.0 * dt))
 
                 for (i in pitched.indices) {
@@ -530,9 +530,12 @@ class SpiritBoxAudioEngine(private val context: Context) {
 
     private fun applyPitchVariation(input: ShortArray, factor: Double): ShortArray {
         if (input.size < 2) return input
-        val output = ShortArray(input.size)
+        // Resample around the source midpoint. This is a simple pitch/speed
+        // effect, not a duration-preserving time-stretch algorithm.
+        val outputSize = (input.size / factor).toInt().coerceIn(1, input.size * 2)
+        val output = ShortArray(outputSize)
         for (i in output.indices) {
-            val position = (i * factor).coerceIn(0.0, (input.lastIndex).toDouble())
+            val position = (i * factor).coerceIn(0.0, input.lastIndex.toDouble())
             val left = position.toInt()
             val right = (left + 1).coerceAtMost(input.lastIndex)
             val fraction = position - left
