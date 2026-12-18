@@ -104,12 +104,8 @@ class _SpatialMatrixScreenState extends State<SpatialMatrixScreen>
       _recorder.imuHz = 50;
       await _recorder.initializeSession();
       if (!mounted) return;
-      // Depth is optional for this capture path. The native recorder skips
-      // depth extraction when unsupported and continues RGB + point cloud + IMU.
-      _recorder.recordDepth = _recorder.depthSupported;
-      _recorder.recordPointCloud = true;
-      _recorder.recordRgb = true;
-      _recorder.recordImu = true;
+      // Depth capability is refreshed asynchronously by the native status
+      // poll; final capture-channel selection happens when recording starts.
       if (_recorder.state.name == 'error') {
         throw StateError(_recorder.errorMessage ?? 'ARCore gagal dimulai.');
       }
@@ -128,8 +124,13 @@ class _SpatialMatrixScreenState extends State<SpatialMatrixScreen>
       _error = null;
     });
     try {
-      // Do not block capture when depth is unavailable. The Stera native
-      // frame pipeline skips depth but continues RGB, point cloud and IMU.
+      // Read depth support after the native session poll reaches READY.
+      // Enable Depth only when this actual selected ARCore camera config supports it.
+      _recorder.recordDepth = _recorder.depthSupported;
+      _recorder.recordPointCloud = true;
+      _recorder.recordRgb = true;
+      _recorder.recordImu = true;
+      // No depth capability must not block RGB + point-cloud + IMU fallback.
       await _recorder.startRecording();
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());
