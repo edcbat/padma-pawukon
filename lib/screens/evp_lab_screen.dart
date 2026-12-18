@@ -64,6 +64,7 @@ class _EvpLabScreenState extends State<EvpLabScreen>
   bool _spiritScanning = false;
   bool _spiritNoiseEnabled = false;
   bool _spiritSwitching = false;
+  int _spiritScanGeneration = 0;
   bool _disposed = false;
 
   @override
@@ -155,27 +156,43 @@ class _EvpLabScreenState extends State<EvpLabScreen>
   }
 
   Future<void> _startSpiritBox() async {
-    if (_spiritScanning || _spiritSwitching) return;
+    if (_spiritScanning) return;
     if (_spiritStations.length < 3) {
       await _loadSpiritStations();
     }
     if (!mounted || _spiritStations.isEmpty) return;
+
+    final generation = ++_spiritScanGeneration;
     setState(() {
       _spiritScanning = true;
       _spiritStatus = 'Memulai pemindaian stream…';
     });
-    await _spiritPlayer.setReleaseMode(ReleaseMode.stop);
-    await _spiritPlayer.setVolume(_spiritVolume);
-    if (_spiritNoiseEnabled) await _startSpiritNoise();
-    await _nextSpiritStation();
-    _spiritScanTimer?.cancel();
-    _spiritScanTimer = Timer.periodic(
-      Duration(milliseconds: (_spiritIntervalSeconds * 1000).round()),
-      (_) => unawaited(_nextSpiritStation()),
-    );
+    try {
+      await _spiritPlayer.setReleaseMode(ReleaseMode.stop);
+      if (!_spiritScanning || generation != _spiritScanGeneration) return;
+      await _spiritPlayer.setVolume(_spiritVolume);
+      if (_spiritNoiseEnabled) await _startSpiritNoise();
+      if (!_spiritScanning || generation != _spiritScanGeneration) return;
+      await _nextSpiritStation(generation: generation);
+      if (!_spiritScanning || generation != _spiritScanGeneration) return;
+      _spiritScanTimer?.cancel();
+      _spiritScanTimer = Timer.periodic(
+        Duration(milliseconds: (_spiritIntervalSeconds * 1000).round()),
+        (_) => unawaited(_nextSpiritStation(generation: generation)),
+      );
+    } catch (error) {
+      if (mounted && generation == _spiritScanGeneration) {
+        setState(() {
+          _spiritScanning = false;
+          _spiritStatus = 'Gagal memulai Spirit Box: $error';
+        });
+      }
+    }
   }
 
   Future<void> _stopSpiritBox() async {
+    // Invalidate any in-flight directory lookup before stopping the players.
+    _spiritScanGeneration++;
     _spiritScanTimer?.cancel();
     _spiritScanTimer = null;
     _spiritScanning = false;
@@ -190,8 +207,12 @@ class _EvpLabScreenState extends State<EvpLabScreen>
     }
   }
 
-  Future<void> _nextSpiritStation() async {
-    if (!_spiritScanning || _spiritSwitching || _spiritStations.isEmpty) return;
+  Future<void> _nextSpiritStation({int? generation}) async {
+    final scanGeneration = generation ?? _spiritScanGeneration;
+    if (!_spiritScanning ||
+        scanGeneration != _spiritScanGeneration ||
+        _spiritSwitching ||
+        _spiritStations.isEmpty) return;
     _spiritSwitching = true;
     try {
       final next = (_spiritStationIndex + 1) % _spiritStations.length;
@@ -210,11 +231,20 @@ class _EvpLabScreenState extends State<EvpLabScreen>
       // Register a play with Radio Browser and use its returned stream URL.
       // If the directory mirror is unavailable, retain the validated resolved URL.
       final streamUrl = await _radioBrowser.resolveAndCount(station);
+      // Stop may have been pressed while the directory request was in flight.
+      if (!mounted ||
+          !_spiritScanning ||
+          scanGeneration != _spiritScanGeneration) return;
       await _spiritPlayer.stop();
+      if (!_spiritScanning || scanGeneration != _spiritScanGeneration) return;
       await _spiritPlayer.play(
         UrlSource(streamUrl),
         volume: _spiritVolume,
       );
+      if (!_spiritScanning || scanGeneration != _spiritScanGeneration) {
+        await _spiritPlayer.stop();
+        return;
+      }
       final stamp = DateTime.now().toIso8601String();
       final historyLine = '${stamp.substring(11, 19)} • CH ${index + 1} • ${station.name}';
       _spiritHistory.insert(0, historyLine);
@@ -224,9 +254,13 @@ class _EvpLabScreenState extends State<EvpLabScreen>
         setState(() => _spiritStatus = 'Memutar stream CH ${index + 1}');
       }
     } catch (error) {
-      if (mounted) setState(() => _spiritStatus = 'Stream gagal diputar: $error');
+      if (mounted && scanGeneration == _spiritScanGeneration) {
+        setState(() => _spiritStatus = 'Stream gagal diputar: $error');
+      }
     } finally {
-      _spiritSwitching = false;
+      if (scanGeneration == _spiritScanGeneration) {
+        _spiritSwitching = false;
+      }
     }
   }
 
@@ -257,7 +291,7 @@ class _EvpLabScreenState extends State<EvpLabScreen>
       _spiritScanTimer?.cancel();
       _spiritScanTimer = Timer.periodic(
         Duration(milliseconds: (value * 1000).round()),
-        (_) => unawaited(_nextSpiritStation()),
+        (_) => unawaited(_nextSpiritStation(generation: _spiritScanGeneration)),
       );
     }
   }
