@@ -34,6 +34,7 @@ class _SpatialMatrixScreenState extends State<SpatialMatrixScreen> {
   );
 
   bool _initializing = true;
+  bool _initializationRunning = false;
   bool _busy = false;
   String? _error;
   String? _lastOutputDirectory;
@@ -50,6 +51,14 @@ class _SpatialMatrixScreenState extends State<SpatialMatrixScreen> {
   }
 
   Future<void> _initialize() async {
+    if (_initializationRunning) return;
+    _initializationRunning = true;
+    if (mounted) {
+      setState(() {
+        _initializing = true;
+        _error = null;
+      });
+    }
     try {
       final permission = await Permission.camera.request();
       if (!permission.isGranted) {
@@ -80,6 +89,7 @@ class _SpatialMatrixScreenState extends State<SpatialMatrixScreen> {
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());
     } finally {
+      _initializationRunning = false;
       if (mounted) setState(() => _initializing = false);
     }
   }
@@ -317,13 +327,24 @@ class _SpatialMatrixScreenState extends State<SpatialMatrixScreen> {
                 color: const Color(0xFF402020),
                 borderRadius: BorderRadius.circular(10),
               ),
-              child: Text(_error!,
-                  style: const TextStyle(color: Color(0xFFFFC3B5))),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(_error!,
+                      style: const TextStyle(color: Color(0xFFFFC3B5))),
+                  const SizedBox(height: 10),
+                  OutlinedButton.icon(
+                    onPressed: _initializing ? null : _initialize,
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Coba lagi inisialisasi ARCore'),
+                  ),
+                ],
+              ),
             ),
           ],
           const SizedBox(height: 10),
           const Text(
-            'Petunjuk: gerakkan ponsel perlahan ke kiri/kanan dan mendekat/menjauh. ARCore menghitung kedalaman dari beberapa sudut kamera; data terbaik biasanya diperoleh pada jarak sekitar 0,5–5 meter dan pada permukaan yang memiliki tekstur. Layar preview ini menampilkan kamera asli, bukan overlay titik/mesh. Android plugin merekam depth, point cloud dan IMU; rekonstruksi mesh tidak didukung pada build Android ini. Data direkam untuk analisis lanjutan.',
+            'Catatan: Google Play Services for AR perlu tersedia/terpasang. Bila Android meminta pemasangan atau pembaruan layanan AR, selesaikan sekali lalu tekan Coba lagi. Setelah siap, pemetaan berjalan di perangkat. Petunjuk: gerakkan ponsel perlahan ke kiri/kanan dan mendekat/menjauh. ARCore menghitung kedalaman dari beberapa sudut kamera; data terbaik biasanya diperoleh pada jarak sekitar 0,5–5 meter dan pada permukaan yang memiliki tekstur. Layar preview ini menampilkan kamera asli, bukan overlay titik/mesh. Android plugin merekam depth, point cloud dan IMU; rekonstruksi mesh tidak didukung pada build Android ini. Data direkam untuk analisis lanjutan.',
             style: TextStyle(color: Colors.white60, fontSize: 10, height: 1.45),
           ),
         ],
