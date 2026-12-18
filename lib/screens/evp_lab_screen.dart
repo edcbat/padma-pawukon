@@ -53,6 +53,7 @@ class _EvpLabScreenState extends State<EvpLabScreen>
   bool _spiritPitch = true;
   bool _spiritReverb = true;
   int _spiritClipCount = 0;
+  int _spiritGeneration = 0;
   String _spiritRoutedDevice = 'system-default';
   bool _disposed = false;
 
@@ -60,6 +61,7 @@ class _EvpLabScreenState extends State<EvpLabScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    unawaited(_refreshSpiritStatus());
   }
 
   @override
@@ -107,7 +109,7 @@ class _EvpLabScreenState extends State<EvpLabScreen>
         _spiritOutputMode = (status['outputMode'] ?? _spiritOutputMode).toString();
         _spiritNoiseMode = (status['noiseMode'] ?? _spiritNoiseMode).toString();
         _spiritVolume = ((status['volume'] as num?)?.toDouble() ?? _spiritVolume)
-            .clamp(0.0, 1.0);
+            .clamp(0.0, 1.0).toDouble();
       });
     } catch (error) {
       if (mounted) setState(() => _spiritStatus = 'Status engine belum tersedia: $error');
@@ -116,6 +118,7 @@ class _EvpLabScreenState extends State<EvpLabScreen>
 
   Future<void> _startSpiritBox() async {
     if (_spiritPlaying || _spiritBusy || !Platform.isAndroid) return;
+    final generation = ++_spiritGeneration;
     setState(() {
       _spiritBusy = true;
       _error = null;
@@ -140,7 +143,7 @@ class _EvpLabScreenState extends State<EvpLabScreen>
       if (result == null || result['running'] != true) {
         throw StateError('Audio engine tidak mengonfirmasi status berjalan.');
       }
-      if (!mounted) {
+      if (!mounted || generation != _spiritGeneration) {
         await evpChannel.invokeMethod<Map>('stopSpiritBox');
         return;
       }
@@ -165,7 +168,7 @@ class _EvpLabScreenState extends State<EvpLabScreen>
   }
 
   Future<void> _stopSpiritBox({bool silent = false}) async {
-    if (_spiritBusy && !_spiritPlaying) return;
+    _spiritGeneration++;
     try {
       await evpChannel.invokeMethod<Map>('stopSpiritBox');
       if (mounted) {
