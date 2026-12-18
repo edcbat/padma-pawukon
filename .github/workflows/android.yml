@@ -75,6 +75,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: padma-pawukon-${{ github.event.inputs.signing_mode || 'testing' }}-arm64
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: padma-pawukon-symbols-and-dependencies
@@ -83,5 +85,3 @@ jobs:
             build/app/outputs/mapping/release/mapping.txt
             build-dependencies.txt
           if-no-files-found: warn
-          path: build/app/outputs/flutter-apk/app-release.apk
-          if-no-files-found: error
