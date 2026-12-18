@@ -55,6 +55,8 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: python scripts/configure_release_signing.py
       - run: flutter pub get
+      - name: Prefer ARCore camera configs with Depth support
+        run: python scripts/patch_stera_depth_camera_config.py
       - name: Record resolved dependencies for diagnostics
         run: flutter pub deps --style=compact | tee build-dependencies.txt
       - run: flutter analyze --no-fatal-infos
