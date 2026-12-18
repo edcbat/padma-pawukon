@@ -43,7 +43,17 @@ class _EvpLabScreenState extends State<EvpLabScreen>
   bool _sessionActive = false;
   bool _recording = false;
   bool _recordingBusy = false;
-  String _radioStatus = 'Radio FM Samsung belum dibuka';
+  String _spiritStatus = 'Bank audio lokal belum dimuat';
+  bool _spiritPlaying = false;
+  bool _spiritBusy = false;
+  String _spiritOutputMode = 'speaker';
+  String _spiritNoiseMode = 'off';
+  double _spiritVolume = 0.35;
+  bool _spiritReverse = true;
+  bool _spiritPitch = true;
+  bool _spiritReverb = true;
+  int _spiritClipCount = 0;
+  String _spiritRoutedDevice = 'system-default';
   bool _disposed = false;
 
   @override
@@ -60,6 +70,7 @@ class _EvpLabScreenState extends State<EvpLabScreen>
         state == AppLifecycleState.hidden ||
         state == AppLifecycleState.detached;
     if (isBackgrounded) {
+      unawaited(_stopSpiritBox());
       if (_sessionActive) unawaited(_stopSession());
     }
   }
@@ -75,6 +86,7 @@ class _EvpLabScreenState extends State<EvpLabScreen>
 
   Future<void> _cleanup() async {
     await _cancelSensors();
+    await _stopSpiritBox(silent: true);
     try {
       if (_recording) {
         await evpChannel.invokeMethod<String>('stopMicrophoneRecording');
@@ -82,31 +94,152 @@ class _EvpLabScreenState extends State<EvpLabScreen>
     } catch (_) {}
   }
 
-
-  Future<void> _openSamsungRadio() async {
-    if (!Platform.isAndroid) {
-      _showMessage('Radio Samsung hanya tersedia pada Android.');
-      return;
-    }
-    setState(() => _radioStatus = 'Memeriksa aplikasi Radio Samsung…');
+  Future<void> _refreshSpiritStatus() async {
     try {
-      final installed =
-          await evpChannel.invokeMethod<bool>('isSamsungRadioInstalled') ??
-              false;
-      if (!installed) {
-        setState(() => _radioStatus = 'Aplikasi Radio FM Samsung tidak ditemukan.');
-        _showMessage('Radio Samsung tidak ditemukan pada perangkat.');
+      final status = await evpChannel.invokeMapMethod<String, dynamic>(
+        'getSpiritBoxStatus',
+      );
+      if (!mounted || status == null) return;
+      setState(() {
+        _spiritPlaying = status['running'] == true;
+        _spiritClipCount = (status['clipCount'] as num?)?.toInt() ?? 0;
+        _spiritRoutedDevice = (status['routedDevice'] ?? 'system-default').toString();
+        _spiritOutputMode = (status['outputMode'] ?? _spiritOutputMode).toString();
+        _spiritNoiseMode = (status['noiseMode'] ?? _spiritNoiseMode).toString();
+        _spiritVolume = ((status['volume'] as num?)?.toDouble() ?? _spiritVolume)
+            .clamp(0.0, 1.0);
+      });
+    } catch (error) {
+      if (mounted) setState(() => _spiritStatus = 'Status engine belum tersedia: $error');
+    }
+  }
+
+  Future<void> _startSpiritBox() async {
+    if (_spiritPlaying || _spiritBusy || !Platform.isAndroid) return;
+    setState(() {
+      _spiritBusy = true;
+      _error = null;
+      _spiritStatus = 'Memuat bank audio lokal dan menyiapkan AudioTrack…';
+    });
+    try {
+      await evpChannel.invokeMapMethod<String, dynamic>(
+        'setSpiritBoxVolume', <String, Object>{'volume': _spiritVolume},
+      );
+      await evpChannel.invokeMapMethod<String, dynamic>(
+        'setSpiritBoxNoise', <String, Object>{'mode': _spiritNoiseMode},
+      );
+      await evpChannel.invokeMethod<void>(
+        'setSpiritBoxEffects',
+        <String, Object>{
+          'reverse': _spiritReverse,
+          'pitch': _spiritPitch,
+          'reverb': _spiritReverb,
+        },
+      );
+      final result = await evpChannel.invokeMapMethod<String, dynamic>('startSpiritBox');
+      if (result == null || result['running'] != true) {
+        throw StateError('Audio engine tidak mengonfirmasi status berjalan.');
+      }
+      if (!mounted) {
+        await evpChannel.invokeMethod<Map>('stopSpiritBox');
         return;
       }
-      final opened =
-          await evpChannel.invokeMethod<bool>('openSamsungRadio') ?? false;
-      setState(() => _radioStatus = opened
-          ? 'Radio FM Samsung dibuka. Pilih stasiun, lalu kembali ke PADMA.'
-          : 'Radio FM Samsung tidak dapat dibuka.');
-      if (!opened) _showMessage('Radio Samsung tidak dapat dibuka.');
+      setState(() {
+        _spiritPlaying = true;
+        _spiritClipCount = (result['clipCount'] as num?)?.toInt() ?? 0;
+        _spiritRoutedDevice = (result['routedDevice'] ?? 'system-default').toString();
+        _spiritStatus = 'Sweep offline aktif • $_spiritClipCount sample lokal • $_spiritRoutedDevice';
+      });
+      _log.addMarker('SPIRIT_BOX_START_OFFLINE');
     } catch (error) {
-      setState(() => _radioStatus = 'Gagal membuka Radio Samsung: $error');
-      _showMessage('Gagal membuka Radio Samsung: $error');
+      if (mounted) {
+        setState(() {
+          _spiritPlaying = false;
+          _spiritStatus = 'Gagal memulai audio bank lokal.';
+          _error = 'Spirit Box: $error';
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _spiritBusy = false);
+    }
+  }
+
+  Future<void> _stopSpiritBox({bool silent = false}) async {
+    if (_spiritBusy && !_spiritPlaying) return;
+    try {
+      await evpChannel.invokeMethod<Map>('stopSpiritBox');
+      if (mounted) {
+        setState(() {
+          _spiritPlaying = false;
+          _spiritStatus = 'Sweep audio lokal dihentikan';
+        });
+      }
+      if (!silent) _log.addMarker('SPIRIT_BOX_STOP_OFFLINE');
+    } catch (error) {
+      if (mounted && !silent) {
+        setState(() => _spiritStatus = 'Gagal menghentikan audio: $error');
+      }
+    }
+  }
+
+  Future<void> _setSpiritOutput(String mode) async {
+    setState(() => _spiritOutputMode = mode);
+    try {
+      final result = await evpChannel.invokeMapMethod<String, dynamic>(
+        'setSpiritBoxOutput', <String, Object>{'mode': mode},
+      );
+      if (result == null) throw StateError('Tidak ada respons output audio.');
+      final success = result['success'] != false;
+      final route = (result['routedDevice'] ?? 'system-default').toString();
+      if (mounted) {
+        setState(() {
+          _spiritRoutedDevice = route;
+          _spiritStatus = success
+              ? 'Output aktual: $route'
+              : (result['message'] ?? 'Rute output tidak tersedia.').toString();
+          if (!success) _spiritOutputMode = 'speaker';
+        });
+      }
+      if (!success) _showMessage(_spiritStatus);
+    } catch (error) {
+      if (mounted) setState(() => _spiritStatus = 'Perubahan output gagal: $error');
+    }
+  }
+
+  Future<void> _setSpiritVolume(double value) async {
+    setState(() => _spiritVolume = value);
+    try {
+      await evpChannel.invokeMapMethod<String, dynamic>(
+        'setSpiritBoxVolume', <String, Object>{'volume': value},
+      );
+    } catch (error) {
+      if (mounted) setState(() => _spiritStatus = 'Volume gagal diubah: $error');
+    }
+  }
+
+  Future<void> _setSpiritNoise(String mode) async {
+    setState(() => _spiritNoiseMode = mode);
+    try {
+      await evpChannel.invokeMapMethod<String, dynamic>(
+        'setSpiritBoxNoise', <String, Object>{'mode': mode},
+      );
+    } catch (error) {
+      if (mounted) setState(() => _spiritStatus = 'Noise gagal diubah: $error');
+    }
+  }
+
+  Future<void> _setSpiritEffects() async {
+    try {
+      await evpChannel.invokeMethod<void>(
+        'setSpiritBoxEffects',
+        <String, Object>{
+          'reverse': _spiritReverse,
+          'pitch': _spiritPitch,
+          'reverb': _spiritReverb,
+        },
+      );
+    } catch (error) {
+      if (mounted) setState(() => _spiritStatus = 'DSP gagal diubah: $error');
     }
   }
 
@@ -354,8 +487,6 @@ class _EvpLabScreenState extends State<EvpLabScreen>
             _introCard(),
             const SizedBox(height: 14),
             _spiritBoxCard(),
-            const SizedBox(height: 10),
-            _fmHardwareInfoCard(),
             const SizedBox(height: 14),
             _sensorCard(),
             const SizedBox(height: 14),
