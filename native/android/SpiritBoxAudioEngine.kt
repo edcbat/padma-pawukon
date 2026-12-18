@@ -150,7 +150,7 @@ class SpiritBoxAudioEngine(private val context: Context) {
         if (output != null) {
             val found = applyOutputRoute(output)
             if (!found) {
-                return mapOf(
+                return mapOf<String, Any>(
                     "success" to false,
                     "outputMode" to mode,
                     "message" to if (mode == "wired") {
@@ -162,10 +162,10 @@ class SpiritBoxAudioEngine(private val context: Context) {
                 )
             }
         }
-        return mapOf(
+        return mapOf<String, Any>(
             "success" to true,
             "outputMode" to mode,
-            "routedDevice" to output?.let { routedDeviceName(it) }
+            "routedDevice" to (output?.let { routedDeviceName(it) } ?: "system-default")
         )
     }
 
@@ -195,7 +195,7 @@ class SpiritBoxAudioEngine(private val context: Context) {
         "outputMode" to outputMode,
         "noiseMode" to noiseMode,
         "volume" to volume.toDouble(),
-        "routedDevice" to track?.let { routedDeviceName(it) }
+        "routedDevice" to (track?.let { routedDeviceName(it) } ?: "system-default")
     )
 
     private fun loadAudioBank(): List<AudioClip> {
