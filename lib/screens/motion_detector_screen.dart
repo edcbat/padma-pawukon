@@ -46,6 +46,8 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
   CameraResourceLease? _cameraLease;
   bool _isFrameBusy = false;
   int _invalidFrameCount = 0;
+  bool _cameraFrameDiagnosticShown = false;
+  String _cameraFrameDiagnostics = 'Menunggu frame NV21 dari Camera2…';
   CameraLensDirection _preferredLensDirection = CameraLensDirection.front;
   bool _canSwitchCamera = false;
   bool _switchingCamera = false;
@@ -519,16 +521,17 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
 
   void _logInvalidFrame(CameraImage image, String reason) {
     _invalidFrameCount++;
+    final details =
+        'Frame invalid: $reason • ${image.width}×${image.height} • '
+        'raw=${image.format.raw} ${image.format.group} • '
+        'planes=${image.planes.length} • '
+        'bytes=${image.planes.map((p) => p.bytes.length).join("/")} • '
+        'stride=${image.planes.map((p) => p.bytesPerRow).join("/")}';
     if (_invalidFrameCount == 1 || _invalidFrameCount % 60 == 0) {
-      debugPrint(
-        '[PADMA_CAMERA_FRAME] reason=$reason '
-        'size=${image.width}x${image.height} '
-        'rawFormat=${image.format.raw} group=${image.format.group} '
-        'planes=${image.planes.length} '
-        'planeBytes=${image.planes.map((p) => p.bytes.length).join(",")} '
-        'rowStride=${image.planes.map((p) => p.bytesPerRow).join(",")} '
-        'pixelStride=${image.planes.map((p) => p.bytesPerPixel).join(",")}',
-      );
+      debugPrint('[PADMA_CAMERA_FRAME] $details');
+      if (mounted && !_disposed) {
+        setState(() => _cameraFrameDiagnostics = details);
+      }
     }
   }
 
@@ -724,7 +727,7 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
     }
 
     try {
-      return InputImage.fromBytes(
+      final converted = InputImage.fromBytes(
         bytes: plane.bytes,
         metadata: InputImageMetadata(
           size: ui.Size(image.width.toDouble(), image.height.toDouble()),
@@ -735,6 +738,14 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
           bytesPerRow: plane.bytesPerRow,
         ),
       );
+      if (!_cameraFrameDiagnosticShown && mounted && !_disposed) {
+        _cameraFrameDiagnosticShown = true;
+        _cameraFrameDiagnostics =
+            'Camera2 NV21 valid • ${image.width}×${image.height} • '
+            '1 plane • ${plane.bytes.length} bytes • stride ${plane.bytesPerRow} • rotation $rotation';
+        setState(() {});
+      }
+      return converted;
     } catch (error, stack) {
       debugPrint('[PADMA_INPUT_IMAGE_CREATE] $error\\n$stack');
       rethrow;
@@ -1000,6 +1011,12 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
               : 'Kamera hanya aktif setelah Anda menekan tombol.',
             textAlign: TextAlign.center,
             style: const TextStyle(fontSize: 10, color: Color(0xFF806F5C)),
+          ),
+          const SizedBox(height: 5),
+          Text(
+            _cameraFrameDiagnostics,
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 9, color: Color(0xFF806F5C)),
           ),
         ],
       ),
