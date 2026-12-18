@@ -441,7 +441,7 @@ if gradle_path is not None:
     if not android_open:
         raise SystemExit("Could not find Android block for JNI ABI exclusions.")
     if "lib/armeabi-v7a/**" not in gradle:
-        gradle = gradle[:android_open.end()] + "\\n" + jni_exclusion + gradle[android_open.end():]
+        gradle = gradle[:android_open.end()] + "\n" + jni_exclusion + gradle[android_open.end():]
 
     gradle = gradle.replace(
         "JavaVersion.VERSION_1_8", "JavaVersion.VERSION_17"
