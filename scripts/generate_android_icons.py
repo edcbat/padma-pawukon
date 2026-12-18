@@ -398,91 +398,18 @@ if gradle_path is not None:
     if compile_count != 1 or min_count != 1:
         raise SystemExit("Could not safely set Android compileSdk 36 and minSdk 26.")
 
-    # This build targets the user's ARM64 Samsung device. Filter transitive
-    # native libraries too; --target-platform alone does not trim every AAR.
+    # Filter native libraries from transitive AARs for the ARM64 target device.
     if "abiFilters" not in gradle:
         if is_kotlin_dsl:
-            gradle, abi_count = re.subn(
-                r'(?m)^(\s*applicationId\s*=\s*["\'][^"\']+["\']\s*)$',
-                r'\1\n        ndk { abiFilters += "arm64-v8a" }',
-                gradle,
-                count=1,
-            )
+            abi_replacement = r'\1\n        ndk { abiFilters += "arm64-v8a" }'
         else:
-            gradle, abi_count = re.subn(
-                r'(?m)^(\s*applicationId\s+["\'][^"\']+["\']\s*)$',
-                r'\1\n        ndk { abiFilters "arm64-v8a" }',
-                gradle,
-                count=1,
-            )
-        if abi_count != 1:
-            raise SystemExit("Could not restrict Android native libraries to ARM64.")
-
-    gradle = gradle.replace("jvmTarget = '1.8'", "jvmTarget = '17'")
-    gradle = gradle.replace('jvmTarget = "1.8"', 'jvmTarget = "17"')
-
-    if "DebugProbesKt.bin" not in gradle:
-        android_open = re.search(r"(?m)^android\s*\{\s*$", gradle)
-        if not android_open:
-            raise SystemExit("Could not find Android Gradle block to exclude debug-only resource.")
-        if is_kotlin_dsl:
-            exclusion = '''android {
-    packaging {
-        resources {
-            excludes += "DebugProbesKt.bin"
-        }
-    }
-'''
-        else:
-            exclusion = '''android {
-    packagingOptions {
-        resources {
-            excludes += ["DebugProbesKt.bin"]
-        }
-    }
-'''
-        gradle = gradle[:android_open.start()] + exclusion + gradle[android_open.end():]
-    gradle_path.write_text(gradle, encoding="utf-8")
-,
-                r'\\1\\n        ndk { abiFilters += "arm64-v8a" }',
-                gradle,
-                count=1,
-            )
-        else:
-            gradle, abi_count = re.subn(
-                r'(?m)^(\\s*applicationId\\s+["\'][^"\']+["\']\\s*)
-        "JavaVersion.VERSION_1_8", "JavaVersion.VERSION_17"
-    )
-    gradle = gradle.replace("jvmTarget = '1.8'", "jvmTarget = '17'")
-    gradle = gradle.replace('jvmTarget = "1.8"', 'jvmTarget = "17"')
-
-    if "DebugProbesKt.bin" not in gradle:
-        android_open = re.search(r"(?m)^android\s*\{\s*$", gradle)
-        if not android_open:
-            raise SystemExit("Could not find Android Gradle block to exclude debug-only resource.")
-        if is_kotlin_dsl:
-            exclusion = '''android {
-    packaging {
-        resources {
-            excludes += "DebugProbesKt.bin"
-        }
-    }
-'''
-        else:
-            exclusion = '''android {
-    packagingOptions {
-        resources {
-            excludes += ["DebugProbesKt.bin"]
-        }
-    }
-'''
-        gradle = gradle[:android_open.start()] + exclusion + gradle[android_open.end():]
-    gradle_path.write_text(gradle, encoding="utf-8")
-,
-                r'\\1\\n        ndk { abiFilters "arm64-v8a" }',
-                gradle,
-                count=1,
-            )
+            abi_replacement = r'\1\n        ndk { abiFilters "arm64-v8a" }'
+        gradle, abi_count = re.subn(
+            r'(?m)^(\s*applicationId\s*=?\s*".*")\s*$',
+            abi_replacement,
+            gradle,
+            count=1,
+        )
         if abi_count != 1:
             raise SystemExit("Could not restrict Android native libraries to ARM64.")
 
