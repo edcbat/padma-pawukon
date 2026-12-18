@@ -5,7 +5,10 @@ import cairosvg
 ROOT = Path(__file__).resolve().parents[1]
 SVG = ROOT / "assets" / "branding" / "gunungan.svg"
 PNG = ROOT / "assets" / "generated" / "gunungan_app_icon.png"
-GRADLE_CANDIDATES = [\n    ROOT / "android" / "app" / "build.gradle",\n    ROOT / "android" / "app" / "build.gradle.kts",\n]
+GRADLE_CANDIDATES = [
+    ROOT / "android" / "app" / "build.gradle",
+    ROOT / "android" / "app" / "build.gradle.kts",
+]
 MANIFEST = ROOT / "android" / "app" / "src" / "main" / "AndroidManifest.xml"
 PNG.parent.mkdir(parents=True, exist_ok=True)
 
@@ -368,27 +371,27 @@ if gradle_path is not None:
     # Keep SDK levels aligned with the LiteRT configuration script.
     if is_kotlin_dsl:
         gradle, compile_count = re.subn(
-            r"(?m)^(\\s*compileSdk\\s*=\\s*).+$",
-            r"\\g<1>36",
+            r"(?m)^(\s*compileSdk\s*=\s*).+$",
+            r"\g<1>36",
             gradle,
             count=1,
         )
         gradle, min_count = re.subn(
-            r"(?m)^(\\s*minSdk\\s*=\\s*).+$",
-            r"\\g<1>26",
+            r"(?m)^(\s*minSdk\s*=\s*).+$",
+            r"\g<1>26",
             gradle,
             count=1,
         )
     else:
         gradle, compile_count = re.subn(
-            r"(?m)^(\\s*compileSdk(?:Version)?\\s+).+$",
-            r"\\g<1>36",
+            r"(?m)^(\s*compileSdk(?:Version)?\s+).+$",
+            r"\g<1>36",
             gradle,
             count=1,
         )
         gradle, min_count = re.subn(
-            r"(?m)^(\\s*minSdk(?:Version)?\\s+).+$",
-            r"\\g<1>26",
+            r"(?m)^(\s*minSdk(?:Version)?\s+).+$",
+            r"\g<1>26",
             gradle,
             count=1,
         )
@@ -402,7 +405,7 @@ if gradle_path is not None:
     gradle = gradle.replace('jvmTarget = "1.8"', 'jvmTarget = "17"')
 
     if "DebugProbesKt.bin" not in gradle:
-        android_open = re.search(r"(?m)^android\\s*\\{\\s*$", gradle)
+        android_open = re.search(r"(?m)^android\s*\{\s*$", gradle)
         if not android_open:
             raise SystemExit("Could not find Android Gradle block to exclude debug-only resource.")
         if is_kotlin_dsl:
