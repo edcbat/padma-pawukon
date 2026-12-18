@@ -954,7 +954,7 @@ class _EvpLabScreenState extends State<EvpLabScreen>
               ),
               SizedBox(height: 7),
               Text(
-                'Perekaman WAV memakai mikrofon perangkat dan merekam suara akustik yang sampai ke mikrofon. Radio FM diakses melalui aplikasi Radio Samsung; PADMA tidak mengambil audio tuner secara digital. Pengoperasian inti sesi, sensor, dan penyimpanan berjalan lokal tanpa radio internet. S Pen Air Actions belum terhubung; gunakan MARK pada layar.',
+                'Perekaman WAV memakai mikrofon perangkat. Spirit Box memutar sample lokal melalui AudioTrack dan memprosesnya dengan DSP offline. Bank suara sintetis hanya untuk menguji pipeline, bukan rekaman manusia atau bukti komunikasi paranormal. S Pen Air Actions belum terhubung; gunakan MARK pada layar.',
                 style: TextStyle(
                     fontSize: 11, height: 1.45, color: Color(0xFF68543F)),
               ),
