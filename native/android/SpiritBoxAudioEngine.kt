@@ -17,7 +17,6 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.PI
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.sin
 import kotlin.random.Random
 
 /**
@@ -94,7 +93,18 @@ class SpiritBoxAudioEngine(private val context: Context) {
         }
 
         track = output
-        applyOutputRoute(output)
+        val routed = applyOutputRoute(output)
+        if (!routed) {
+            track = null
+            output.release()
+            throw IllegalStateException(
+                if (outputMode == "wired") {
+                    "Headphone kabel tidak terdeteksi. Sambungkan headphone atau pilih speaker."
+                } else {
+                    "Speaker bawaan tidak tersedia."
+                }
+            )
+        }
         output.setVolume(volume)
         output.play()
         running.set(true)
@@ -295,20 +305,22 @@ class SpiritBoxAudioEngine(private val context: Context) {
                 require(audioTrackIndex >= 0 && inputFormat != null) {
                     "OGG tidak memiliki track audio: $fileName"
                 }
+                val selectedFormat = inputFormat
+                    ?: throw IllegalArgumentException("OGG audio format is null.")
 
                 extractor.selectTrack(audioTrackIndex)
-                val mime = inputFormat!!.getString(MediaFormat.KEY_MIME)
+                val mime = selectedFormat.getString(MediaFormat.KEY_MIME)
                     ?: throw IllegalArgumentException("MIME OGG tidak diketahui.")
                 codec = MediaCodec.createDecoderByType(mime)
-                codec.configure(inputFormat, null, null, 0)
+                codec.configure(selectedFormat, null, null, 0)
                 codec.start()
 
                 val outputBytes = ByteArrayOutputStream()
                 val info = MediaCodec.BufferInfo()
                 var inputDone = false
                 var outputDone = false
-                var outputRate = inputFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE)
-                var outputChannels = inputFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                var outputRate = selectedFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+                var outputChannels = selectedFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
                 var pcmEncoding = AudioFormat.ENCODING_PCM_16BIT
                 var idleLoops = 0
 
