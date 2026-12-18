@@ -551,64 +551,169 @@ class _EvpLabScreenState extends State<EvpLabScreen>
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Row(children: [
-                Icon(Icons.radio, color: Color(0xFF8DE0A5)),
+                Icon(Icons.graphic_eq, color: Color(0xFF8DE0A5)),
                 SizedBox(width: 8),
-                Text('RADIO FM SAMSUNG • OFFLINE',
+                Expanded(
+                  child: Text(
+                    'SPIRIT BOX • AUDIO BANK OFFLINE',
                     style: TextStyle(
                       color: Color(0xFF8DE0A5),
                       fontWeight: FontWeight.w900,
                       letterSpacing: .5,
-                    )),
+                    ),
+                  ),
+                ),
+                Icon(Icons.wifi_off, color: Color(0xFF8DE0A5), size: 17),
               ]),
               const SizedBox(height: 8),
+              Text(_spiritStatus,
+                  style: const TextStyle(color: Colors.white70, fontSize: 11)),
+              const SizedBox(height: 4),
               Text(
-                _radioStatus,
-                style: const TextStyle(color: Colors.white70, fontSize: 11),
+                'Sample: $_spiritClipCount • Rute aktual: $_spiritRoutedDevice',
+                style: const TextStyle(color: Colors.white54, fontSize: 10),
               ),
               const SizedBox(height: 12),
               SizedBox(
                 width: double.infinity,
                 child: FilledButton.icon(
-                  onPressed: Platform.isAndroid ? _openSamsungRadio : null,
-                  icon: const Icon(Icons.radio),
-                  label: const Text('Buka Radio FM Samsung'),
+                  onPressed: _spiritBusy
+                      ? null
+                      : (_spiritPlaying ? _stopSpiritBox : _startSpiritBox),
+                  icon: Icon(_spiritPlaying
+                      ? Icons.stop_circle_outlined
+                      : Icons.play_circle_outline),
+                  label: Text(_spiritBusy
+                      ? 'Menyiapkan audio…'
+                      : (_spiritPlaying
+                          ? 'Hentikan Spirit Box'
+                          : 'Mulai sweep offline')),
                   style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFF287448),
+                    backgroundColor: _spiritPlaying
+                        ? const Color(0xFF9B3030)
+                        : const Color(0xFF287448),
                     foregroundColor: Colors.white,
                   ),
                 ),
               ),
-              const SizedBox(height: 8),
-              const Text(
-                'PADMA tidak lagi mengambil stasiun radio dari internet. Buka tuner FM bawaan Samsung, sambungkan earphone kabel sebagai antena, pindai dan pilih frekuensi di aplikasi Radio. Bila ingin merekam suara siaran ke PADMA, pilih keluaran speaker di aplikasi Radio, kembali ke PADMA, lalu mulai sesi dan rekam melalui mikrofon ponsel.',
-                style: TextStyle(color: Colors.white70, fontSize: 10, height: 1.5),
+              const SizedBox(height: 10),
+              const Text('OUTPUT AUDIO',
+                  style: TextStyle(
+                    color: Color(0xFF8DE0A5),
+                    fontSize: 10,
+                    fontWeight: FontWeight.w900,
+                  )),
+              const SizedBox(height: 5),
+              DropdownButtonFormField<String>(
+                value: _spiritOutputMode,
+                dropdownColor: const Color(0xFF20352B),
+                style: const TextStyle(color: Colors.white, fontSize: 12),
+                decoration: const InputDecoration(
+                  isDense: true,
+                  filled: true,
+                  fillColor: Color(0xFF20352B),
+                  border: OutlineInputBorder(),
+                ),
+                items: const [
+                  DropdownMenuItem(value: 'speaker', child: Text('Speaker ponsel')),
+                  DropdownMenuItem(value: 'wired', child: Text('Headphone kabel 3,5 mm')),
+                ],
+                onChanged: (value) {
+                  if (value != null) _setSpiritOutput(value);
+                },
               ),
-            ],
-          ),
-        ),
-      );
-
-  Widget _fmHardwareInfoCard() => const Card(
-        color: Color(0xFFFFF2D9),
-        child: Padding(
-          padding: EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
+              const SizedBox(height: 10),
               Row(children: [
-                Icon(Icons.info_outline, color: Color(0xFF762434)),
-                SizedBox(width: 8),
-                Text('BATAS INTEGRASI RADIO',
-                    style: TextStyle(
-                      color: Color(0xFF742737),
-                      fontWeight: FontWeight.w900,
-                      fontSize: 11,
-                    )),
+                const Expanded(
+                  child: Text('Volume',
+                      style: TextStyle(color: Colors.white70, fontSize: 11)),
+                ),
+                Text(
+                  '${(_spiritVolume * 100).round()}%',
+                  style: const TextStyle(color: Colors.white70, fontSize: 11),
+                ),
               ]),
-              SizedBox(height: 7),
-              Text(
-                'Radio FM Samsung berjalan tanpa internet. Android tidak memberikan akses otomatis kepada PADMA untuk membaca audio digital internal aplikasi Radio. Integrasi tuner langsung memerlukan Samsung Galaxy FM Radio SDK dan persetujuan kemitraan Samsung. Karena itu PADMA membuka aplikasi Radio asli; perekaman PADMA memakai mikrofon, bukan mengklaim mengambil stream tuner secara langsung.',
-                style: TextStyle(fontSize: 10, height: 1.5, color: Color(0xFF68543F)),
+              Slider(
+                value: _spiritVolume,
+                min: 0,
+                max: 0.8,
+                divisions: 16,
+                onChanged: _setSpiritVolume,
+                activeColor: const Color(0xFF8DE0A5),
+              ),
+              const Text('NOISE GENERATOR',
+                  style: TextStyle(
+                    color: Color(0xFF8DE0A5),
+                    fontSize: 10,
+                    fontWeight: FontWeight.w900,
+                  )),
+              const SizedBox(height: 5),
+              DropdownButtonFormField<String>(
+                value: _spiritNoiseMode,
+                dropdownColor: const Color(0xFF20352B),
+                style: const TextStyle(color: Colors.white, fontSize: 12),
+                decoration: const InputDecoration(
+                  isDense: true,
+                  filled: true,
+                  fillColor: Color(0xFF20352B),
+                  border: OutlineInputBorder(),
+                ),
+                items: const [
+                  DropdownMenuItem(value: 'off', child: Text('Off')),
+                  DropdownMenuItem(value: 'white', child: Text('White noise')),
+                  DropdownMenuItem(value: 'pink', child: Text('Pink noise')),
+                ],
+                onChanged: (value) {
+                  if (value != null) _setSpiritNoise(value);
+                },
+              ),
+              const SizedBox(height: 8),
+              const Text('DSP EFFECTS',
+                  style: TextStyle(
+                    color: Color(0xFF8DE0A5),
+                    fontSize: 10,
+                    fontWeight: FontWeight.w900,
+                  )),
+              SwitchListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                value: _spiritReverse,
+                onChanged: (value) {
+                  setState(() => _spiritReverse = value);
+                  _setSpiritEffects();
+                },
+                title: const Text('Random reverse',
+                    style: TextStyle(color: Colors.white70, fontSize: 11)),
+                activeThumbColor: const Color(0xFF8DE0A5),
+              ),
+              SwitchListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                value: _spiritPitch,
+                onChanged: (value) {
+                  setState(() => _spiritPitch = value);
+                  _setSpiritEffects();
+                },
+                title: const Text('Pitch variation',
+                    style: TextStyle(color: Colors.white70, fontSize: 11)),
+                activeThumbColor: const Color(0xFF8DE0A5),
+              ),
+              SwitchListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                value: _spiritReverb,
+                onChanged: (value) {
+                  setState(() => _spiritReverb = value);
+                  _setSpiritEffects();
+                },
+                title: const Text('Delay / reverb ringan',
+                    style: TextStyle(color: Colors.white70, fontSize: 11)),
+                activeThumbColor: const Color(0xFF8DE0A5),
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'Seluruh sample dibaca dari assets/audio_bank di APK. Engine tidak memakai internet, tuner FM, atau audio dari aplikasi radio. Sample bawaan adalah tekstur sintetis untuk menguji pipeline, bukan rekaman manusia atau bukti EVP. Tambahkan WAV PCM16 atau OGG yang memiliki izin dan sumber jelas ke bank audio.',
+                style: TextStyle(color: Colors.white60, fontSize: 10, height: 1.5),
               ),
             ],
           ),
