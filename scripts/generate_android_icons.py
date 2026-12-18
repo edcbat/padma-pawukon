@@ -413,6 +413,36 @@ if gradle_path is not None:
         if abi_count != 1:
             raise SystemExit("Could not restrict Android native libraries to ARM64.")
 
+    # NDK abiFilters do not remove every prebuilt JNI library from transitive
+    # AARs. Explicitly exclude non-ARM64 ABI payloads from the final APK.
+    if is_kotlin_dsl:
+        jni_exclusion = '''    packaging {
+        jniLibs {
+            excludes += setOf(
+                "lib/armeabi-v7a/**",
+                "lib/x86/**",
+                "lib/x86_64/**"
+            )
+        }
+    }
+'''
+    else:
+        jni_exclusion = '''    packaging {
+        jniLibs {
+            excludes += [
+                "lib/armeabi-v7a/**",
+                "lib/x86/**",
+                "lib/x86_64/**"
+            ]
+        }
+    }
+'''
+    android_open = re.search(r"(?m)^android\\s*\\{\\s*$", gradle)
+    if not android_open:
+        raise SystemExit("Could not find Android block for JNI ABI exclusions.")
+    if "lib/armeabi-v7a/**" not in gradle:
+        gradle = gradle[:android_open.end()] + "\\n" + jni_exclusion + gradle[android_open.end():]
+
     gradle = gradle.replace(
         "JavaVersion.VERSION_1_8", "JavaVersion.VERSION_17"
     )
