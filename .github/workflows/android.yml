@@ -55,8 +55,17 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: python scripts/configure_release_signing.py
       - run: flutter pub get
+      - name: Record resolved dependencies for diagnostics
+        run: flutter pub deps --style=compact | tee build-dependencies.txt
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
+      - name: Build unminified ARM64 diagnostic APK
+        run: flutter build apk --debug --target-platform android-arm64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: padma-pawukon-debug-arm64
+          path: build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
       - name: Build optimized ARM64 release APK
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -66,5 +75,13 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: padma-pawukon-${{ github.event.inputs.signing_mode || 'testing' }}-arm64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: padma-pawukon-symbols-and-dependencies
+          path: |
+            build/symbols/**
+            build/app/outputs/mapping/release/mapping.txt
+            build-dependencies.txt
+          if-no-files-found: warn
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
