@@ -46,6 +46,7 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
   CameraResourceLease? _cameraLease;
   bool _isFrameBusy = false;
   int _invalidFrameCount = 0;
+  int _analysisErrorCount = 0;
   bool _cameraFrameDiagnosticShown = false;
   String _cameraFrameDiagnostics = 'Menunggu frame NV21 dari Camera2…';
   CameraLensDirection _preferredLensDirection = CameraLensDirection.front;
@@ -544,8 +545,21 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
       final inputImage = _inputImageFromCameraImage(image, camera, rotation);
       if (inputImage == null) return;
 
-      final poses = await _poseDetector.processImage(inputImage);
-      final faces = await _faceDetector.processImage(inputImage);
+      final List<Pose> poses;
+      try {
+        poses = await _poseDetector.processImage(inputImage);
+      } catch (error, stack) {
+        debugPrint('[PADMA_MLKIT_POSE_ERROR] $error\\n$stack');
+        throw StateError('MLKIT_POSE_ERROR: $error');
+      }
+
+      final List<Face> faces;
+      try {
+        faces = await _faceDetector.processImage(inputImage);
+      } catch (error, stack) {
+        debugPrint('[PADMA_MLKIT_FACE_ERROR] $error\\n$stack');
+        throw StateError('MLKIT_FACE_ERROR: $error');
+      }
       if (!mounted || !_running || _disposed) return;
 
       final pose = poses.isEmpty ? null : poses.first;
@@ -615,9 +629,14 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
         _movementIntensity = analysis.intensity;
         _smileCue = _smileLabel(smile);
       });
-    } catch (e) {
-      if (mounted && !_disposed) {
-        setState(() => _error = 'Analisis frame gagal: $e');
+    } catch (error, stack) {
+      _analysisErrorCount++;
+      debugPrint('[PADMA_MLKIT_FRAME_ERROR] $error\\n$stack');
+      if (mounted &&
+          !_disposed &&
+          (_analysisErrorCount == 1 || _analysisErrorCount % 30 == 0)) {
+        setState(() => _error =
+            'Analisis frame gagal (#$_analysisErrorCount): $error');
       }
     }
   }
