@@ -438,7 +438,7 @@ if gradle_path is not None:
     }
 '''
     android_open = re.search(r"(?m)^android\\s*\\{\\s*$", gradle)
-    if not android_open:
+    android_open = re.search(r"(?m)^android\s*\{\s*$", gradle)
         raise SystemExit("Could not find Android block for JNI ABI exclusions.")
     if "lib/armeabi-v7a/**" not in gradle:
         gradle = gradle[:android_open.end()] + "\n" + jni_exclusion + gradle[android_open.end():]
