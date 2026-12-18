@@ -183,7 +183,9 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
         selected,
         ResolutionPreset.medium,
         enableAudio: false,
-        imageFormatGroup: ImageFormatGroup.yuv420,
+        imageFormatGroup: Platform.isAndroid
+            ? ImageFormatGroup.nv21
+            : ImageFormatGroup.bgra8888,
       );
       await candidate.initialize();
       try {
@@ -621,35 +623,56 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
   ) {
     if (!Platform.isAndroid || image.planes.isEmpty) return null;
 
-    final bytes = _convertYuv420ToNv21(image);
-    if (bytes == null) return null;
+    // ML Kit's Android byte-array input accepts NV21. Prefer the native
+    // single-plane NV21 stream instead of constructing a buffer from padded
+    // YUV_420_888 planes on every frame.
+    if (image.format.group == ImageFormatGroup.nv21 &&
+        image.planes.length == 1) {
+      final plane = image.planes.first;
+      final minimumLength =
+          image.width * image.height +
+          2 * ((image.width + 1) ~/ 2) * ((image.height + 1) ~/ 2);
+      if (plane.bytes.length < minimumLength) return null;
 
-    return InputImage.fromBytes(
-      bytes: bytes,
-      metadata: InputImageMetadata(
-        size: ui.Size(image.width.toDouble(), image.height.toDouble()),
-        rotation: rotation,
-        format: InputImageFormat.nv21,
-        bytesPerRow: image.width,
-      ),
-    );
+      return InputImage.fromBytes(
+        bytes: plane.bytes,
+        metadata: InputImageMetadata(
+          size: ui.Size(image.width.toDouble(), image.height.toDouble()),
+          rotation: rotation,
+          format: InputImageFormat.nv21,
+          bytesPerRow: plane.bytesPerRow,
+        ),
+      );
+    }
+
+    // Some Camera2 builds can still return three YUV planes. Convert only
+    // that known layout, validate its bounds, and pass an explicit stride.
+    if (image.planes.length == 3 &&
+        image.format.group == ImageFormatGroup.yuv420) {
+      final bytes = _convertYuv420ToNv21(image);
+      if (bytes == null) return null;
+      return InputImage.fromBytes(
+        bytes: bytes,
+        metadata: InputImageMetadata(
+          size: ui.Size(image.width.toDouble(), image.height.toDouble()),
+          rotation: rotation,
+          format: InputImageFormat.nv21,
+          bytesPerRow: image.width,
+        ),
+      );
+    }
+
+    return null;
   }
 
   Uint8List? _convertYuv420ToNv21(CameraImage image) {
     final width = image.width;
     final height = image.height;
-
-    if (image.planes.length == 1) {
-      final bytes = image.planes.first.bytes;
-      final minimumLength = width * height + (width * height ~/ 2);
-      return bytes.length >= minimumLength ? bytes : null;
-    }
-    if (image.planes.length < 3) return null;
+    if (width <= 0 || height <= 0 || image.planes.length != 3) return null;
 
     final yPlane = image.planes[0];
     final uPlane = image.planes[1];
     final vPlane = image.planes[2];
-
     final chromaWidth = (width + 1) ~/ 2;
     final chromaHeight = (height + 1) ~/ 2;
     final ySize = width * height;
@@ -659,8 +682,9 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
     for (var row = 0; row < height; row++) {
       final rowStart = row * yPlane.bytesPerRow;
       for (var column = 0; column < width; column++) {
-        output[row * width + column] =
-            yPlane.bytes[rowStart + column * yPixelStride];
+        final sourceIndex = rowStart + column * yPixelStride;
+        if (sourceIndex >= yPlane.bytes.length) return null;
+        output[row * width + column] = yPlane.bytes[sourceIndex];
       }
     }
 
@@ -670,8 +694,10 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
       for (var column = 0; column < chromaWidth; column++) {
         final uIndex = row * uPlane.bytesPerRow + column * uPixelStride;
         final vIndex = row * vPlane.bytesPerRow + column * vPixelStride;
-        final outputIndex =
-            ySize + (row * chromaWidth + column) * 2;
+        if (uIndex >= uPlane.bytes.length || vIndex >= vPlane.bytes.length) {
+          return null;
+        }
+        final outputIndex = ySize + (row * chromaWidth + column) * 2;
         output[outputIndex] = vPlane.bytes[vIndex];
         output[outputIndex + 1] = uPlane.bytes[uIndex];
       }
