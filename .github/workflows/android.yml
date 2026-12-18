@@ -34,8 +34,10 @@ jobs:
         run: python -m pip install --quiet cairosvg
       - name: Generate Android project files
         run: flutter create --project-name padma_pawukon --platforms=android --org id.padmaproject .
-      - name: Configure offline Samsung FM and EVP microphone bridge
+      - name: Configure offline Spirit Box and microphone engine
         run: python scripts/configure_android_evp.py
+      - name: Generate synthetic offline Spirit Box QA bank
+        run: python scripts/generate_spirit_box_test_bank.py
       - name: Configure regional Maven Central mirror for Flutter Gradle
         run: python scripts/configure_flutter_maven_mirror.py
       - name: Download and validate offline facial-expression model
