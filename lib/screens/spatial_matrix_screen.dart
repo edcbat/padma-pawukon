@@ -6,6 +6,8 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:stera_recorder/stera_recorder.dart';
 
+import '../services/camera_resource_lock.dart';
+
 class _PadmaRecorderPermissions implements RecorderPermissions {
   const _PadmaRecorderPermissions();
 
@@ -36,6 +38,11 @@ class _SpatialMatrixScreenState extends State<SpatialMatrixScreen> {
   bool _initializing = true;
   bool _initializationRunning = false;
   bool _busy = false;
+  bool _closing = false;
+  bool _allowPop = false;
+  Future<void>? _initializationOperation;
+  Future<void>? _shutdownOperation;
+  CameraResourceLease? _cameraLease;
   String? _error;
   String? _lastOutputDirectory;
 
@@ -43,7 +50,7 @@ class _SpatialMatrixScreenState extends State<SpatialMatrixScreen> {
   void initState() {
     super.initState();
     _recorder.addListener(_refresh);
-    unawaited(_initialize());
+    _initializationOperation = _initialize();
   }
 
   void _refresh() {
@@ -60,6 +67,8 @@ class _SpatialMatrixScreenState extends State<SpatialMatrixScreen> {
       });
     }
     try {
+      _cameraLease ??= await CameraResourceLock.instance.acquire('PADMA Spatial Matrix / ARCore');
+      if (!mounted || _closing) return;
       final permission = await Permission.camera.request();
       if (!permission.isGranted) {
         throw StateError('Izin kamera diperlukan untuk memulai ARCore.');
@@ -83,6 +92,12 @@ class _SpatialMatrixScreenState extends State<SpatialMatrixScreen> {
       _recorder.imuHz = 50;
       await _recorder.initializeSession();
       if (!mounted) return;
+      // Depth is optional for this capture path. The native recorder skips
+      // depth extraction when unsupported and continues RGB + point cloud + IMU.
+      _recorder.recordDepth = _recorder.depthSupported;
+      _recorder.recordPointCloud = true;
+      _recorder.recordRgb = true;
+      _recorder.recordImu = true;
       if (_recorder.state.name == 'error') {
         throw StateError(_recorder.errorMessage ?? 'ARCore gagal dimulai.');
       }
@@ -95,17 +110,14 @@ class _SpatialMatrixScreenState extends State<SpatialMatrixScreen> {
   }
 
   Future<void> _startRecording() async {
-    if (_busy || _recorder.isRecording) return;
+    if (_busy || _closing || _recorder.isRecording) return;
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      if (!_recorder.depthSupported) {
-        throw StateError(
-          'ARCore Depth API tidak didukung oleh konfigurasi kamera/perangkat ini.',
-        );
-      }
+      // Do not block capture when depth is unavailable. The Stera native
+      // frame pipeline skips depth but continues RGB, point cloud and IMU.
       await _recorder.startRecording();
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());
@@ -152,11 +164,42 @@ class _SpatialMatrixScreenState extends State<SpatialMatrixScreen> {
     }
   }
 
-  Future<void> _shutdown() async {
+  Future<void> _shutdown() {
+    return _shutdownOperation ??= _shutdownImpl();
+  }
+
+  Future<void> _shutdownImpl() async {
+    // Wait for any in-flight initialization before disposing native resources.
+    final initialization = _initializationOperation;
+    if (initialization != null) {
+      try {
+        await initialization;
+      } catch (_) {}
+    }
     try {
       await _recorder.shutdownSessionForPageExit();
-    } catch (_) {}
-    _recorder.dispose();
+    } catch (error) {
+      debugPrint('[PADMA_ARCORE_SHUTDOWN] $error');
+    } finally {
+      _recorder.dispose();
+      final lease = _cameraLease;
+      _cameraLease = null;
+      await lease?.release();
+    }
+  }
+
+  Future<void> _closeAndPop() async {
+    if (_closing) return;
+    setState(() => _closing = true);
+    try {
+      if (_recorder.isRecording) await _stopRecording();
+      await _shutdown();
+    } finally {
+      if (mounted) {
+        setState(() => _allowPop = true);
+        Navigator.of(context).pop();
+      }
+    }
   }
 
   @override
@@ -175,9 +218,20 @@ class _SpatialMatrixScreenState extends State<SpatialMatrixScreen> {
         ? width / height
         : 16 / 9;
 
-    return Scaffold(
+    return PopScope<void>(
+      canPop: _allowPop,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop) unawaited(_closeAndPop());
+      },
+      child: Scaffold(
       backgroundColor: const Color(0xFF07110D),
       appBar: AppBar(
+        automaticallyImplyLeading: false,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          tooltip: 'Tutup Spatial Matrix dan lepaskan kamera',
+          onPressed: _closing ? null : _closeAndPop,
+        ),
         title: const Text('PADMA SPATIAL MATRIX'),
         backgroundColor: const Color(0xFF101D17),
         foregroundColor: const Color(0xFFB5F0C2),
@@ -211,8 +265,8 @@ class _SpatialMatrixScreenState extends State<SpatialMatrixScreen> {
                 const SizedBox(height: 5),
                 Text(
                   _recorder.depthSupported
-                      ? 'Depth API tersedia pada sesi ini'
-                      : 'Depth API tidak tersedia / belum terdeteksi',
+                      ? 'Mode: RGB + DEPTH + POINT CLOUD + IMU'
+                      : 'Mode fallback: RGB + POINT CLOUD + IMU • tanpa Depth',
                   style: TextStyle(
                     color: _recorder.depthSupported
                         ? const Color(0xFF9BE8AF)
@@ -220,6 +274,11 @@ class _SpatialMatrixScreenState extends State<SpatialMatrixScreen> {
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
                   ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Texture: ${textureId ?? "belum tersedia"} • Preview: ${width ?? 0}×${height ?? 0}',
+                  style: const TextStyle(color: Colors.white54, fontSize: 10),
                 ),
               ],
             ),
@@ -281,7 +340,7 @@ class _SpatialMatrixScreenState extends State<SpatialMatrixScreen> {
                 SizedBox(
                   width: double.infinity,
                   child: FilledButton.icon(
-                    onPressed: _initializing || _busy ||
+                    onPressed: _initializing || _busy || _closing ||
                             _recorder.state.name == 'error'
                         ? null
                         : (_recorder.isRecording
@@ -348,6 +407,7 @@ class _SpatialMatrixScreenState extends State<SpatialMatrixScreen> {
             style: TextStyle(color: Colors.white60, fontSize: 10, height: 1.45),
           ),
         ],
+      ),
       ),
     );
   }
