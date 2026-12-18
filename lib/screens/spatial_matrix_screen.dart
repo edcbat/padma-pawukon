@@ -347,7 +347,7 @@ class _SpatialMatrixScreenState extends State<SpatialMatrixScreen>
                 const SizedBox(height: 9),
                 Text(
                   'Durasi: ${_recorder.recordingDuration.inSeconds} dtk'
-                  '   •   Frame: ${_recorder.frameCount ?? 0}',
+                  '   •   Frame terekam: ${_recorder.frameCount ?? 0}',
                   style: const TextStyle(color: Colors.white70, fontSize: 11),
                 ),
                 const SizedBox(height: 12),
