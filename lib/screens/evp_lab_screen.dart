@@ -107,6 +107,27 @@ class _EvpLabScreenState extends State<EvpLabScreen>
   }
 
 
+  Future<void> _openSamsungRadio() async {
+    if (!Platform.isAndroid) {
+      _showMessage('Radio Samsung hanya tersedia pada Android.');
+      return;
+    }
+    try {
+      final installed =
+          await evpChannel.invokeMethod<bool>('isSamsungRadioInstalled') ??
+              false;
+      if (!installed) {
+        _showMessage('Aplikasi Radio Samsung tidak ditemukan pada perangkat.');
+        return;
+      }
+      final opened =
+          await evpChannel.invokeMethod<bool>('openSamsungRadio') ?? false;
+      if (!opened) _showMessage('Radio Samsung tidak dapat dibuka.');
+    } catch (error) {
+      _showMessage('Gagal membuka Radio Samsung: $error');
+    }
+  }
+
   Future<void> _loadSpiritStations() async {
     if (_spiritLoading) return;
     setState(() {
@@ -186,12 +207,12 @@ class _EvpLabScreenState extends State<EvpLabScreen>
           _spiritStatus = 'Menghubungkan CH ${index + 1}…';
         });
       }
-      // Count this station selection with Radio Browser in the background;
-      // playback uses the already-resolved HTTPS URL to avoid delaying scans.
-      unawaited(_radioBrowser.resolveAndCount(station).then<void>((_) {}).catchError((_) {}));
+      // Register a play with Radio Browser and use its returned stream URL.
+      // If the directory mirror is unavailable, retain the validated resolved URL.
+      final streamUrl = await _radioBrowser.resolveAndCount(station);
       await _spiritPlayer.stop();
       await _spiritPlayer.play(
-        UrlSource(station.streamUrl),
+        UrlSource(streamUrl),
         volume: _spiritVolume,
       );
       final stamp = DateTime.now().toIso8601String();
@@ -755,7 +776,7 @@ class _EvpLabScreenState extends State<EvpLabScreen>
               const Row(children: [
                 Icon(Icons.radio, color: Color(0xFF762434)),
                 SizedBox(width: 8),
-                Text('FM TUNER FISIK • STATUS AKSES',
+                Text('FM RADIO FISIK • SAMSUNG',
                     style: TextStyle(
                       color: Color(0xFF742737),
                       fontWeight: FontWeight.w900,
@@ -764,8 +785,21 @@ class _EvpLabScreenState extends State<EvpLabScreen>
               ]),
               const SizedBox(height: 7),
               const Text(
-                'Menemukan aplikasi Radio Samsung tidak membuktikan bahwa aplikasi pihak ketiga dapat mengendalikan tuner. Samsung menyediakan Galaxy FM Radio SDK melalui proses kemitraan, dan hanya untuk perangkat dengan modul FM yang didukung. Model Galaxy Note10 Lite SM-N770F tidak tercantum dalam daftar contoh perangkat SDK yang dipublikasikan; spesifikasi ritel yang ditemukan juga mencatat FM Radio tidak tersedia. Karena itu PADMA tidak menampilkan tombol scan/tune FM palsu.',
+                'Koreksi: buku panduan Galaxy Note10 Lite SM-N770F memang mencantumkan aplikasi Radio FM, antena earphone kabel, pemindaian frekuensi, input frekuensi manual, dan rekam siaran. Tombol di bawah membuka tuner Samsung asli agar Anda dapat melakukan scan/tune di sana. PADMA belum mengendalikan tuner secara langsung atau mengambil stream audio digital dari aplikasi Radio.',
                 style: TextStyle(fontSize: 10, height: 1.45, color: Color(0xFF68543F)),
+              ),
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: Platform.isAndroid ? _openSamsungRadio : null,
+                  icon: const Icon(Icons.open_in_new),
+                  label: const Text('Buka Radio FM Samsung'),
+                ),
+              ),
+              const Text(
+                'Sambungkan earphone kabel sebagai antena FM. Untuk scan dan pilih frekuensi gunakan kontrol di aplikasi Radio Samsung. Samsung Galaxy FM SDK memerlukan akses kemitraan resmi dan daftar model yang didukung; integrasi PADMA belum terdaftar/terotorisasi.',
+                style: TextStyle(fontSize: 10, height: 1.45, color: Color(0xFF806F5C)),
               ),
             ],
           ),
