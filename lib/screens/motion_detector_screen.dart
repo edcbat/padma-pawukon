@@ -12,6 +12,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
 import 'package:google_mlkit_pose_detection/google_mlkit_pose_detection.dart';
 
+import '../services/camera_resource_lock.dart';
 import '../services/motion_classifier.dart';
 import '../services/expression_classifier.dart';
 import '../services/white_noise_generator.dart';
@@ -40,6 +41,11 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
   late final Uint8List _whiteNoiseBytes = WhiteNoiseGenerator.createWav();
   Future<void>? _processing;
   Future<void>? _pendingCameraRelease;
+  Completer<void>? _cameraStartCompleter;
+  Future<void>? _cameraReleaseOperation;
+  CameraResourceLease? _cameraLease;
+  bool _isFrameBusy = false;
+  int _invalidFrameCount = 0;
   CameraLensDirection _preferredLensDirection = CameraLensDirection.front;
   bool _canSwitchCamera = false;
   bool _switchingCamera = false;
@@ -149,6 +155,7 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
   Future<void> _startCamera() async {
     if (_starting || _running || !_appResumed || !_wantsCamera) return;
     _starting = true;
+    _cameraStartCompleter = Completer<void>();
     if (mounted) {
       setState(() {
         _error = null;
@@ -159,6 +166,8 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
 
     CameraController? candidate;
     try {
+      _cameraLease ??= await CameraResourceLock.instance.acquire('Motion & Expression');
+      if (!mounted || !_wantsCamera || !_appResumed || _disposed) return;
       if (!Platform.isAndroid) {
         throw UnsupportedError(
           'Detektor kamera saat ini disiapkan untuk Android.',
@@ -224,6 +233,13 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
       }
     } finally {
       _starting = false;
+      if (!_running || _disposed) {
+        final lease = _cameraLease;
+        _cameraLease = null;
+        await lease?.release();
+      }
+      _cameraStartCompleter?.complete();
+      _cameraStartCompleter = null;
       final shouldResume = _resumeAfterInitialization;
       _resumeAfterInitialization = false;
       if (mounted && !_disposed) setState(() {});
@@ -292,6 +308,33 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
   }
 
   Future<void> _releaseCamera() async {
+    final existing = _cameraReleaseOperation;
+    if (existing != null) {
+      await existing;
+      return;
+    }
+
+    final operation = _releaseCameraImpl();
+    _cameraReleaseOperation = operation;
+    try {
+      await operation;
+    } finally {
+      if (identical(_cameraReleaseOperation, operation)) {
+        _cameraReleaseOperation = null;
+      }
+    }
+  }
+
+  Future<void> _releaseCameraImpl() async {
+    // Do not release the shared lease while initialization still owns a local
+    // CameraController that has not yet been transferred to _camera.
+    final startDone = _cameraStartCompleter?.future;
+    if (startDone != null) {
+      try {
+        await startDone;
+      } catch (_) {}
+    }
+
     final controller = _camera;
     _camera = null;
     _running = false;
@@ -322,9 +365,6 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
           await controller.stopImageStream();
         }
       } catch (_) {}
-      try {
-        await controller.dispose();
-      } catch (_) {}
     }
 
     final pending = _processing;
@@ -333,8 +373,20 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
         await pending;
       } catch (_) {}
     }
-  }
+    _isFrameBusy = false;
 
+    if (controller != null) {
+      try {
+        await controller.dispose();
+      } catch (_) {}
+    }
+
+    // Release only after the camera stream, in-flight ML Kit work and
+    // controller have all been shut down.
+    final lease = _cameraLease;
+    _cameraLease = null;
+    await lease?.release();
+  }
 
   Future<void> _setCameraExposure(double value) async {
     final camera = _camera;
@@ -454,12 +506,30 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
   }
 
   void _onCameraImage(CameraImage image) {
-    if (!_running || _disposed || _processing != null) return;
+    if (!_running || _disposed || !mounted || _isFrameBusy) return;
+
+    _isFrameBusy = true;
     final task = _analyseFrame(image);
     _processing = task;
     task.whenComplete(() {
       if (identical(_processing, task)) _processing = null;
+      _isFrameBusy = false;
     });
+  }
+
+  void _logInvalidFrame(CameraImage image, String reason) {
+    _invalidFrameCount++;
+    if (_invalidFrameCount == 1 || _invalidFrameCount % 60 == 0) {
+      debugPrint(
+        '[PADMA_CAMERA_FRAME] reason=$reason '
+        'size=${image.width}x${image.height} '
+        'rawFormat=${image.format.raw} group=${image.format.group} '
+        'planes=${image.planes.length} '
+        'planeBytes=${image.planes.map((p) => p.bytes.length).join(",")} '
+        'rowStride=${image.planes.map((p) => p.bytesPerRow).join(",")} '
+        'pixelStride=${image.planes.map((p) => p.bytesPerPixel).join(",")}',
+      );
+    }
   }
 
   Future<void> _analyseFrame(CameraImage image) async {
@@ -617,92 +687,58 @@ class _MotionDetectorScreenState extends State<MotionDetectorScreen>
   }
 
   InputImage? _inputImageFromCameraImage(
-    CameraImage image,
-    CameraController camera,
-    InputImageRotation rotation,
+    CameraImage? image,
+    CameraController? camera,
+    InputImageRotation? rotation,
   ) {
-    if (!Platform.isAndroid || image.planes.isEmpty) return null;
+    if (!Platform.isAndroid || image == null || camera == null || rotation == null) {
+      return null;
+    }
+    if (image.width <= 0 || image.height <= 0) {
+      _logInvalidFrame(image, 'non-positive dimensions');
+      return null;
+    }
+    if (image.planes.length != 1) {
+      _logInvalidFrame(image, 'Camera2 NV21 stream must contain exactly one plane');
+      return null;
+    }
 
-    // ML Kit's Android byte-array input accepts NV21. Prefer the native
-    // single-plane NV21 stream instead of constructing a buffer from padded
-    // YUV_420_888 planes on every frame.
-    if (image.format.group == ImageFormatGroup.nv21 &&
-        image.planes.length == 1) {
-      final plane = image.planes.first;
-      final minimumLength =
-          image.width * image.height +
-          2 * ((image.width + 1) ~/ 2) * ((image.height + 1) ~/ 2);
-      if (plane.bytes.length < minimumLength) return null;
+    // Use the Camera2 backend explicitly. ML Kit Android byte input must be a
+    // packed NV21 buffer; never reinterpret a CameraX YUV_420_888 plane as
+    // planar YUV or concatenate planes without converting their pixel strides.
+    if (image.format.raw != 17 || image.format.group != ImageFormatGroup.nv21) {
+      _logInvalidFrame(image, 'expected Android ImageFormat.NV21 (17)');
+      return null;
+    }
 
+    final plane = image.planes.first;
+    if (plane.bytes.isEmpty || plane.bytesPerRow <= 0) {
+      _logInvalidFrame(image, 'empty bytes or invalid row stride');
+      return null;
+    }
+
+    final expectedBytes = image.width * image.height * 3 ~/ 2;
+    if (plane.bytes.length < expectedBytes) {
+      _logInvalidFrame(image, 'NV21 buffer shorter than width*height*1.5');
+      return null;
+    }
+
+    try {
       return InputImage.fromBytes(
         bytes: plane.bytes,
         metadata: InputImageMetadata(
           size: ui.Size(image.width.toDouble(), image.height.toDouble()),
           rotation: rotation,
           format: InputImageFormat.nv21,
+          // Required by the Dart API; Android's ML Kit converter does not
+          // use bytesPerRow for NV21 byte arrays.
           bytesPerRow: plane.bytesPerRow,
         ),
       );
+    } catch (error, stack) {
+      debugPrint('[PADMA_INPUT_IMAGE_CREATE] $error\\n$stack');
+      rethrow;
     }
-
-    // Some Camera2 builds can still return three YUV planes. Convert only
-    // that known layout, validate its bounds, and pass an explicit stride.
-    if (image.planes.length == 3 &&
-        image.format.group == ImageFormatGroup.yuv420) {
-      final bytes = _convertYuv420ToNv21(image);
-      if (bytes == null) return null;
-      return InputImage.fromBytes(
-        bytes: bytes,
-        metadata: InputImageMetadata(
-          size: ui.Size(image.width.toDouble(), image.height.toDouble()),
-          rotation: rotation,
-          format: InputImageFormat.nv21,
-          bytesPerRow: image.width,
-        ),
-      );
-    }
-
-    return null;
-  }
-
-  Uint8List? _convertYuv420ToNv21(CameraImage image) {
-    final width = image.width;
-    final height = image.height;
-    if (width <= 0 || height <= 0 || image.planes.length != 3) return null;
-
-    final yPlane = image.planes[0];
-    final uPlane = image.planes[1];
-    final vPlane = image.planes[2];
-    final chromaWidth = (width + 1) ~/ 2;
-    final chromaHeight = (height + 1) ~/ 2;
-    final ySize = width * height;
-    final output = Uint8List(ySize + 2 * chromaWidth * chromaHeight);
-
-    final yPixelStride = yPlane.bytesPerPixel ?? 1;
-    for (var row = 0; row < height; row++) {
-      final rowStart = row * yPlane.bytesPerRow;
-      for (var column = 0; column < width; column++) {
-        final sourceIndex = rowStart + column * yPixelStride;
-        if (sourceIndex >= yPlane.bytes.length) return null;
-        output[row * width + column] = yPlane.bytes[sourceIndex];
-      }
-    }
-
-    final uPixelStride = uPlane.bytesPerPixel ?? 1;
-    final vPixelStride = vPlane.bytesPerPixel ?? 1;
-    for (var row = 0; row < chromaHeight; row++) {
-      for (var column = 0; column < chromaWidth; column++) {
-        final uIndex = row * uPlane.bytesPerRow + column * uPixelStride;
-        final vIndex = row * vPlane.bytesPerRow + column * vPixelStride;
-        if (uIndex >= uPlane.bytes.length || vIndex >= vPlane.bytes.length) {
-          return null;
-        }
-        final outputIndex = ySize + (row * chromaWidth + column) * 2;
-        output[outputIndex] = vPlane.bytes[vIndex];
-        output[outputIndex + 1] = uPlane.bytes[uIndex];
-      }
-    }
-    return output;
   }
 
   Future<void> _startWhiteNoise() async {
