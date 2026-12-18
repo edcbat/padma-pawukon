@@ -29,7 +29,8 @@ class SpatialMatrixScreen extends StatefulWidget {
   State<SpatialMatrixScreen> createState() => _SpatialMatrixScreenState();
 }
 
-class _SpatialMatrixScreenState extends State<SpatialMatrixScreen> {
+class _SpatialMatrixScreenState extends State<SpatialMatrixScreen>
+    with WidgetsBindingObserver {
   late final ArRecorderProvider _recorder = ArRecorderProvider(
     preferences: InMemoryRecorderPreferences(),
     permissions: const _PadmaRecorderPermissions(),
@@ -49,12 +50,23 @@ class _SpatialMatrixScreenState extends State<SpatialMatrixScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _recorder.addListener(_refresh);
     _initializationOperation = _initialize();
   }
 
   void _refresh() {
     if (mounted) setState(() {});
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
+      // Do not leave ARCore holding the camera while PADMA is backgrounded.
+      unawaited(_closeAndPop());
+    }
   }
 
   Future<void> _initialize() async {
@@ -204,6 +216,7 @@ class _SpatialMatrixScreenState extends State<SpatialMatrixScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _recorder.removeListener(_refresh);
     unawaited(_shutdown());
     super.dispose();
