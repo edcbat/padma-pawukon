@@ -44,7 +44,6 @@ class _EvpLabScreenState extends State<EvpLabScreen>
   bool _recording = false;
   bool _recordingBusy = false;
   String _radioStatus = 'Radio FM Samsung belum dibuka';
-  bool _disposed = false;
 
   @override
   void initState() {
@@ -66,12 +65,9 @@ class _EvpLabScreenState extends State<EvpLabScreen>
 
   @override
   void dispose() {
-    _disposed = true;
     WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     unawaited(_cleanup());
-    unawaited(_spiritPlayer.dispose());
-    unawaited(_spiritNoisePlayer.dispose());
     super.dispose();
   }
 
@@ -90,18 +86,24 @@ class _EvpLabScreenState extends State<EvpLabScreen>
       _showMessage('Radio Samsung hanya tersedia pada Android.');
       return;
     }
+    setState(() => _radioStatus = 'Memeriksa aplikasi Radio Samsung…');
     try {
       final installed =
           await evpChannel.invokeMethod<bool>('isSamsungRadioInstalled') ??
               false;
       if (!installed) {
-        _showMessage('Aplikasi Radio Samsung tidak ditemukan pada perangkat.');
+        setState(() => _radioStatus = 'Aplikasi Radio FM Samsung tidak ditemukan.');
+        _showMessage('Radio Samsung tidak ditemukan pada perangkat.');
         return;
       }
       final opened =
           await evpChannel.invokeMethod<bool>('openSamsungRadio') ?? false;
+      setState(() => _radioStatus = opened
+          ? 'Radio FM Samsung dibuka. Pilih stasiun, lalu kembali ke PADMA.'
+          : 'Radio FM Samsung tidak dapat dibuka.');
       if (!opened) _showMessage('Radio Samsung tidak dapat dibuka.');
     } catch (error) {
+      setState(() => _radioStatus = 'Gagal membuka Radio Samsung: $error');
       _showMessage('Gagal membuka Radio Samsung: $error');
     }
   }
