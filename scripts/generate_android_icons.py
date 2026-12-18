@@ -403,9 +403,21 @@ if gradle_path is not None:
     if "abiFilters" not in gradle:
         if is_kotlin_dsl:
             gradle, abi_count = re.subn(
-                r'(?m)^(\\s*applicationId\\s*=\\s*["\'][^"\']+["\']\\s*)
-        "JavaVersion.VERSION_1_8", "JavaVersion.VERSION_17"
-    )
+                r'(?m)^(\s*applicationId\s*=\s*["\'][^"\']+["\']\s*)$',
+                r'\1\n        ndk { abiFilters += "arm64-v8a" }',
+                gradle,
+                count=1,
+            )
+        else:
+            gradle, abi_count = re.subn(
+                r'(?m)^(\s*applicationId\s+["\'][^"\']+["\']\s*)$',
+                r'\1\n        ndk { abiFilters "arm64-v8a" }',
+                gradle,
+                count=1,
+            )
+        if abi_count != 1:
+            raise SystemExit("Could not restrict Android native libraries to ARM64.")
+
     gradle = gradle.replace("jvmTarget = '1.8'", "jvmTarget = '17'")
     gradle = gradle.replace('jvmTarget = "1.8"', 'jvmTarget = "17"')
 
