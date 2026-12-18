@@ -14,10 +14,10 @@ ROOT.mkdir(parents=True, exist_ok=True)
 # These are deliberately synthetic timbral/noise textures, not human speech,
 # recordings of people, EVP evidence, or samples copied from third parties.
 profiles = [
-    ("test_texture_low.wav", (135.0, 260.0, 410.0), 0.010),
-    ("test_texture_mid.wav", (190.0, 520.0, 930.0), 0.015),
-    ("test_texture_high.wav", (310.0, 740.0, 1480.0), 0.012),
-    ("test_texture_noise.wav", (220.0, 580.0, 1250.0), 0.018),
+    ("test_texture_low.wav", (135.0, 260.0, 410.0), 0.25),
+    ("test_texture_mid.wav", (190.0, 520.0, 930.0), 0.28),
+    ("test_texture_high.wav", (310.0, 740.0, 1480.0), 0.24),
+    ("test_texture_noise.wav", (220.0, 580.0, 1250.0), 0.30),
 ]
 
 for name, frequencies, amplitude in profiles:
