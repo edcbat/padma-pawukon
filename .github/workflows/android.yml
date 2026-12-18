@@ -59,6 +59,8 @@ jobs:
       - run: flutter pub get
       - name: Prefer ARCore camera configs with Depth support
         run: python scripts/patch_stera_depth_camera_config.py
+      - name: Add ARCore camera preview diagnostics
+        run: python scripts/patch_stera_preview_diagnostics.py
       - name: Record resolved dependencies for diagnostics
         run: flutter pub deps --style=compact | tee build-dependencies.txt
       - run: flutter analyze --no-fatal-infos
