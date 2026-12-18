@@ -32,6 +32,7 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
+    - assets/audio_bank/
     - assets/branding/gunungan.svg
     - assets/branding/padma_project_logo.png
     - assets/models/emotiefflib_mobilenet_7.tflite
