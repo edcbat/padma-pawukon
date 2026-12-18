@@ -157,12 +157,16 @@ class _EvpLabScreenState extends State<EvpLabScreen>
 
   Future<void> _startSpiritBox() async {
     if (_spiritScanning) return;
+    // Capture the request before loading the directory so Stop also cancels
+    // a start operation that is still waiting for the station catalogue.
+    final generation = ++_spiritScanGeneration;
     if (_spiritStations.length < 3) {
       await _loadSpiritStations();
     }
-    if (!mounted || _spiritStations.isEmpty) return;
+    if (!mounted ||
+        generation != _spiritScanGeneration ||
+        _spiritStations.isEmpty) return;
 
-    final generation = ++_spiritScanGeneration;
     setState(() {
       _spiritScanning = true;
       _spiritStatus = 'Memulai pemindaian stream…';
